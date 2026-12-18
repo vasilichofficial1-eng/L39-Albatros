@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,statSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {entries,Index,fold,related} from '../search.js';
+import {guides} from '../guides.js';
+import {sources} from '../pdf.js';
+
+const file=name=>new URL('../'+name,import.meta.url);
+const read=name=>readFileSync(file(name));
+const data=name=>JSON.parse(read('data/'+name+'.json'));
+const catalog=data('catalog'),pages=data('pages'),figures=data('figures');
+const {list,byId}=entries(catalog,figures);
+const idx=new Index(list,pages);
+const ids=(query,exact=false)=>idx.search(query,exact).map(h=>h.id);
+const topic='коэффициент подъёмной силы';
+
+test('Учтены все листы, кроме известного повтора и пустого листа',()=>{
+ assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),704);
+ assert.equal(list.length,1142);
+ assert.equal(byId.size,list.length);
+ assert.deepEqual([...byId.keys()].sort(),Object.keys(pages).sort());
+ for(const [b,book] of Object.entries(catalog)){
+  const numbers=new Set(book.pages.map(r=>r[1]));
+  const missing=Array.from({length:book.count},(_,i)=>i+1).filter(n=>!numbers.has(n));
+  assert.deepEqual(missing,({pad:[61],ao:[137]})[b]||[]);
+  for(const [n] of book.toc)assert.ok(byId.has(b+n),'Оглавление '+b+n);
+  for(const [n,f,side] of book.pages){
+   assert.ok(f>0&&f<=book.count&&[0,1,2].includes(side));
+   assert.ok(byId.get(b+n).title);
+   assert.ok(pages[b+n].every(t=>typeof t==='string'));
+  }
+ }
+ assert.deepEqual([45,46,47,48].map(n=>byId.get('ao'+n).f),[23,24,24,23]);
+ assert.equal(byId.get('sd40').side,2);
+});
+test('16 тем и 34 иллюстрации ведут к существующим страницам',()=>{
+ const keys=new Set(figures.map(f=>f.key));
+ assert.equal(keys.size,34);
+ assert.equal(new Set(guides.map(g=>g.key)).size,16);
+ for(const f of figures){
+  assert.ok(byId.has(f.id),f.id);
+  assert.equal(read('assets/figures/'+f.key+'.webp').subarray(8,12).toString(),'WEBP');
+ }
+ for(const g of guides){
+  assert.ok(keys.has(g.figure),g.key);
+  assert.ok(ids(g.query).length,g.query);
+  for(const [id,title,body] of g.links)assert.ok(byId.has(id)&&title&&body,id);
+ }
+});
+test('Су, механизация и угол атаки находятся с разными написаниями',()=>{
+ const results=ids(topic);
+ assert.deepEqual(results.slice(0,2),['pad15','pad14']);
+ assert.deepEqual(results,ids('коэффициент подъемной силы'));
+ assert.deepEqual(results,ids('коэффициент подьёмной силы'));
+ assert.ok(results.includes('sd20'));
+ assert.ok(results.includes('pad10'));
+ for(const q of ['Cy','C_y','сУ','Сy','Cу']){
+  assert.deepEqual(ids(q),ids('Су'));
+  assert.equal(related(q)[0]?.key,'lift');
+ }
+ const mechanical=ids('Как влияет механизация на коэффициент подъемной силы?');
+ for(const k of ['pad14','pad15','sd20'])assert.ok(mechanical.includes(k),k);
+ assert.ok(ids('щелевой эффект').includes('pad15'));
+ assert.ok(ids('угол атаки').includes('pad10'));
+ assert.equal(related('подъёмная сила')[0].key,'lift');
+ assert.deepEqual([...new Set(related(topic)[0].links.map(x=>byId.get(x[0]).b))].sort(),Object.keys(catalog).sort());
+});
+test('Точная фраза использует только основной текст страницы',()=>{
+ const exact=ids(topic,true);
+ assert.ok(exact.includes('pad15'));
+ assert.ok(exact.length<ids(topic).length);
+ for(const id of exact)assert.ok(fold(pages[id][0]).includes(fold(topic)));
+ assert.ok(!exact.includes('pad14'));
+ assert.equal(ids('  ').length,0);
+ assert.equal(ids('роаолшсвдвнещгщу').length,0);
+});
+test('Запросы по обозначениям, системам и словоформам',()=>{
+ assert.deepEqual(ids('АИ-25ТЛ'),ids('ai25tl'));
+ assert.deepEqual(ids('РСБН-5С'),ids('rsbn5c'));
+ assert.equal(related('закрылок')[0].key,'flaps');
+ assert.ok(ids('закрылки').includes('rle190'));
+ assert.ok(ids('гидросистема').includes('sd49'));
+ assert.ok(ids('приборная доска').includes('rle204'));
+ assert.ok(ids('РСБН-5С').some(id=>id.startsWith('ao')));
+});
+test('Файлы PDF совпадают с оригиналами после объединения частей',()=>{
+ const expected={
+  ao:'f7a57e7a5014ec03d5d99f773d835fb0dcf2a784e531bbd3c3c4eab90b179553',
+  pad:'d3bb66b9bfc8f3c03acecb9f608aaa3b5ca64ebda77d678b4b0c491cf562a262',
+  rle:'678e279259bea133b30d69c4368bac1f689bcb0d752a0714e8cea6a5dd38261f',
+  sd:'277a373c8656543e5ae7174380675a6f67d8f7620f7d3032e92cf889daca874c'
+ };
+ for(const [b,parts] of Object.entries(sources)){
+  const digest=createHash('sha256');
+  for(const part of parts)digest.update(read('books/'+part));
+  assert.equal(digest.digest('hex'),expected[b],b);
+ }
+});
+test('Опись офлайн-режима согласована с текущей версией',()=>{
+ const {files,revision}=JSON.parse(read('files.json'));
+ assert.ok(read('sw.js').toString().includes("REVISION='"+revision+"'"));
+ assert.equal(files.length,new Set(files).size);
+ for(const name of files){
+  assert.ok(!name.includes('..')&&!name.startsWith('/'),name);
+  assert.ok(statSync(file(name)).size<25*1024*1024,name);
+ }
+ for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.map(f=>'assets/figures/'+f.key+'.webp'),...Object.values(sources).flat().map(x=>'books/'+x)]){
+  assert.ok(files.includes(base),base);
+ }
+});
