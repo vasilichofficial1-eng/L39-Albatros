@@ -1,0 +1,7 @@
+* text=auto
+*.pdf binary
+*.part00 binary
+*.part01 binary
+*.webp binary
+*.woff2 binary
+*.png binary

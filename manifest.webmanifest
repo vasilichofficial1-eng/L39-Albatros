@@ -1,0 +1,14 @@
+{
+  "name":"Л-39 Альбатрос · Справочник",
+  "short_name":"Л-39",
+  "lang":"ru",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "theme_color":"#0b121d",
+  "background_color":"#0b121d",
+  "icons":[
+    {"src":"assets/icon192.png","sizes":"192x192","type":"image/png"},
+    {"src":"assets/icon512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
