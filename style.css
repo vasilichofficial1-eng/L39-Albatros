@@ -80,7 +80,7 @@ i{display:inline-block;width:3px;height:3px;flex:none;background:currentColor;bo
 .shelf,.figgrid,.topicgrid{display:grid;gap:18px;grid-template-columns:repeat(4,minmax(0,1fr))}
 .rle{--ink:#87c8ff;--wash:#183451}
 .pad{--ink:#74d5cf;--wash:#133239}
-.sd{--ink:#ffb584;--wash:#352a29}
+.air{--ink:#ffb584;--wash:#352a29}
 .ao{--ink:#b6adff;--wash:#252743}
 .bookcard,.bookhero{display:flex;flex-direction:column;position:relative;isolation:isolate;background:radial-gradient(ellipse at 47% 22%,var(--wash),transparent 98%),#101c29;border-radius:17px;border:1px solid color-mix(in srgb,var(--ink) 21%,#152232);overflow:hidden;transition:border-color .22s}
 .bookcard:before,.bookhero:before{content:'';position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#c0d8ff0b 1px,transparent 1px),linear-gradient(90deg,#c0d8ff0b 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(black,transparent 88%)}
@@ -423,3 +423,90 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 #config-body{margin:0 0 12px;line-height:1.55}
 @media(min-width:761px) and (max-width:820px){.booktext h3{font-size:14px}}
 @media(max-width:355px){.barlist>button{grid-template-columns:89px 1fr 30px;gap:4px;font-size:12px;padding:0 4px}}
+
+/* Быстрые переходы и страницы учебных разделов */
+.studyCards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0 0 32px}
+.studyCards>a{--tone:#ff947d;--tint:#392332;display:flex;align-items:center;gap:15px;padding:17px 20px;color:var(--tone);border-radius:16px;border:1px solid color-mix(in srgb,var(--tone) 28%,var(--surface));background:linear-gradient(112deg,var(--tint),#121e2c 80%)}
+.studyCards>a+a{--tone:#73d8cb;--tint:#123438}
+.studyCards>a:hover{border-color:var(--tone)}
+.studyCards a>span{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border-radius:13px;background:color-mix(in srgb,var(--tone) 12%,transparent)}
+.studyCards a>span svg{width:24px;height:24px}
+.studyCards div{flex:1}
+.studyCards strong{display:block;color:var(--text);font-size:18px;line-height:1.28}
+.studyCards small{display:block;color:inherit;margin-top:4px;font-size:13px}
+.studyHints,.studyRows{border-radius:15px;background:var(--surface);border:1px solid var(--line);overflow:hidden}
+.studyHints{margin-bottom:16px}
+.studyRows a,.studyHints a{display:flex;gap:12px;padding:16px 18px;font-size:15px;align-items:center;line-height:1.45}
+.studyHints a{color:#8eddd1}
+.studyHints a[href*="section="],.studyHints a[href^="#cases"]{color:#ffa18d}
+.studyHints small{color:inherit;display:block;font-size:12px;margin-bottom:3px}
+.studyHints a>span{flex:1;color:#e8f1ff}
+.studyHints a>span small{color:var(--muted)}
+.studyRows a+a,.studyHints a+a{border-top:1px solid var(--line)}
+.studyRows a:hover,.studyHints a:hover{background:#1b2c40}
+.studyRows a>span:not(.tag){flex:1;overflow-wrap:anywhere}
+.studyRows .icon{color:var(--muted)}
+.studyRows .icon:not(:last-child){color:#89dcd3}
+.studyRows a>b{font-size:13px;color:#ffab87;white-space:nowrap}
+.study h2,.answer h3{margin:26px 0 12px;font-size:19px;display:flex;align-items:center;gap:10px}
+.study h2 small{font-size:12px;color:#adc4d8;background:#1a293c;border-radius:8px;padding:3px 8px}
+.studyNotice{padding:12px 16px;border-left:3px solid #ff947d;background:#ff947d0c;color:#e9ccc8;font-size:14px;border-radius:0 10px 10px 0;margin:-5px 0 20px}
+.studyTools,.answerMeta{display:flex;gap:10px;justify-content:space-between;align-items:center}
+.studyTools{margin:14px 0 0}
+.studyTools select{border:1px solid #35485f;border-radius:11px;padding:10px 11px;background:var(--surface);font-size:16px;min-width:0;max-width:65%;text-overflow:ellipsis}
+.studyTools button,.studyTools a{flex-shrink:0;min-height:42px}
+.studyCount{font-size:13px;color:var(--muted);margin:14px 0 -7px}
+.study .empty button,.study .empty a{margin:5px}
+.study [aria-pressed=true],.answer [aria-pressed=true]{color:#87e8da;background:#183338;border-color:#437370}
+#studyreset{color:#445669}
+.answerMeta>span{color:#87e8da;font-weight:700;font-size:14px}
+.answer h2{margin:17px 0;font-size:clamp(23px,3vw,34px);line-height:1.22}
+.answer p{font-size:17px;color:#c5d2df}
+.answer .short{padding:17px 19px;background:#12292f;border-left:3px solid #7ad8ca;color:#e4fffa;border-radius:0 13px 13px 0;margin-bottom:17px}
+.answer .asidefig,.answer>.full{margin-top:22px}
+.answer .asidefig .figcard{display:grid;grid-template-columns:165px 1fr}
+.answer .asidefig .picture{grid-row:span 2;aspect-ratio:auto}
+.answer .asidefig img{position:absolute}
+.reviewLink{margin-bottom:14px}
+.caseSheet{position:relative}
+.headingMark{position:absolute;height:2.1%;left:0;width:5%;background:#ff7436;pointer-events:none;clip-path:polygon(0 10%,62% 10%,62% 0,100% 50%,62% 100%,62% 90%,0 90%)}
+@media(max-width:760px){
+ .studyCards{gap:11px;margin-bottom:23px}
+ .studyCards>a{align-items:flex-start;display:grid;grid-template-columns:1fr 18px;gap:8px;padding:13px 12px 12px;border-radius:14px}
+ .studyCards a>span{width:30px;height:30px;border-radius:9px}
+ .studyCards a>span svg{width:19px;height:19px}
+ .studyCards a>.icon{grid-area:1/2;align-self:center}
+ .studyCards div{grid-column:span 2;align-self:stretch}
+ .studyCards strong{font-size:15px;line-height:1.25;max-width:18ch;min-height:2.5em}
+ .studyCards small{font-size:12px}
+ .study .searchbar{padding:5px 5px 5px 13px;gap:7px}
+ .study h2,.answer h3{font-size:17px}
+ .studyRows a,.studyHints a{padding:14px 13px;gap:8px;font-size:14px}
+ .studyNotice{font-size:13px;padding:11px 13px}
+ .studyTools .link,.studyTools .chip,.answerMeta .chip{font-size:13px}
+ .answer .asidefig .figcard{grid-template-columns:110px 1fr}
+ .answer p{font-size:16px}
+ .answer .short{padding:14px}
+ .answerMeta>span{font-size:13px}
+}
+@media(max-width:360px){
+ .studyCards strong{font-size:14px}
+ .studyCards a{padding:11px 9px}
+ .studyCards small{font-size:11px}
+ .studyTools .chip,.answerMeta .chip{padding-inline:9px;gap:5px;font-size:12px}
+}
+
+.av{--ink:#f5cd75;--wash:#383122}
+@media(min-width:761px){
+ .shelf{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .shelf .booktext{padding-inline:clamp(9px,1.3vw,19px)}
+ .shelf h3{overflow-wrap:anywhere}
+}
+@media(max-width:760px){
+ .shelf .av.bookcard{grid-column:1/-1;flex-direction:row;align-items:center}
+ .shelf .av .art{width:45%;height:91px;margin:6px 0}
+ .shelf .av .booktext{padding:0;background:none}
+}
+@media(min-width:761px) and (max-width:980px){
+ .shelf .booktext>div{gap:4px;font-size:10px;white-space:nowrap}
+}

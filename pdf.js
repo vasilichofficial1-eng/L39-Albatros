@@ -1,12 +1,19 @@
 // Полные исходные файлы используются и для чтения, и для сохранения.
-export const sources={rle:['rle.pdf'],pad:['pad.pdf'],ao:['ao.pdf'],sd:['sd.part00','sd.part01']};
+const splitBook=(name,n)=>Array.from({length:n},(_,i)=>name+'.part'+String(i).padStart(2,'0'));
+export const sources={rle:['rle.pdf'],pad:['pad.pdf'],ao:['ao.pdf'],air:splitBook('airframe',23),av:splitBook('av',9)};
 let current='',pending,task,version=0;
 export async function bytes(book){
- const parts=await Promise.all(sources[book].map(async name=>{
+ const names=sources[book],parts=[];
+ let next=0;
+ async function load(){
+  while(next<names.length){
+   const i=next++,name=names[i];
    const r=await fetch('./books/'+name);
    if(!r.ok)throw Error('Не удалось получить '+name);
-   return r.arrayBuffer();
- }));
+   parts[i]=await r.arrayBuffer();
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(names.length,4)},load));
  return parts.length===1?parts[0]:new Blob(parts).arrayBuffer();
 }
 async function documentFor(b){
@@ -32,7 +39,7 @@ export async function renderPage(box,entry,spread=false,rotation=0){
  if(seq!==version||!box.isConnected)return;
  const natural=page.getViewport({scale:1});
  let x=0,y=0,w=natural.width,h=natural.height;
- if(entry.b!=='rle'){
+ if(['ao','pad'].includes(entry.b)){
   const img=(await page.getViewport({scale:1}));
   if(entry.b==='ao'){
    if(!spread){
@@ -44,7 +51,7 @@ export async function renderPage(box,entry,spread=false,rotation=0){
    if(!spread){x=entry.side?img.width*.45:0;w=img.width*.55}
   }
  }
- const scale=Math.min(5.2,Math.max(1.7,1550/w),2350/h);
+ const scale=Math.min(12,Math.max(1.7,1550/w),2350/h);
  const viewport=page.getViewport({scale});
  const canvas=document.createElement('canvas');
  canvas.setAttribute('aria-label','Страница '+entry.n+' · '+entry.title);

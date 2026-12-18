@@ -25,7 +25,7 @@ def run(browser, url, server):
     context = browser.new_context(viewport={"width": 390, "height": 844}, locale="ru-RU")
     page = context.new_page()
     page.on("pageerror", lambda exc: errors.append(str(exc)))
-    page.set_default_timeout(30000)
+    page.set_default_timeout(60000)
 
     def shown(selector):
         page.locator(selector).first.wait_for(state="visible")
@@ -47,6 +47,28 @@ def run(browser, url, server):
     for width in (320, 390, 768, 1024, 1440, 390):
         page.set_viewport_size({"width": width, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    click('.studyCards a[href="#cases"]')
+    shown("#studyquery")
+    assert page.locator(".studyRows a").count() == 66
+    page.fill("#studyquery", "самовыключение")
+    click(".studyRows a")
+    shown(".headingMark")
+    assert "с. 150 " in page.locator(".rtitle span").inner_text()
+    action("back")
+    shown("#studyquery")
+    assert page.input_value("#studyquery") == "самовыключение"
+    click("#studyreset")
+    page.select_option("#studygroup", label="Кресла К-93.Л39")
+    assert page.locator(".studyRows a").count() == 6
+    page.goto(url + "#questions")
+    click('.studyRows a[href="#questions/lift"]')
+    click("#keep")
+    assert page.locator("#keep").get_attribute("aria-pressed") == "true"
+    click('.answer .studyRows a[href="#read/pad14"]')
+    shown("#page canvas")
+    action("back")
+    shown("#keep")
+    page.goto(url + "#home")
     query = "коэффициент подъёмной силы"
     page.locator("#hero-input").press_sequentially(query, delay=25)
     assert page.locator("#query").input_value() == query
@@ -91,7 +113,15 @@ def run(browser, url, server):
     shown(".shelf")
     page.goto(url + "#search?q=" + quote(query))
     shown('#matches .result a[href*="pad15"]')
-    for page_id in ("ao46", "pad15", "sd20", "rle204"):
+    shown('.studyHints a[href^="#questions"]')
+    page.goto(url + "#questions?repeat=1")
+    shown('.studyRows a[href="#questions/lift"]')
+    assert page.locator(".studyRows a").count() == 1
+    page.goto(url + "#cases?q=" + quote("помпаж"))
+    click(".studyRows a")
+    shown(".headingMark")
+    assert "с. 154 " in page.locator(".rtitle span").inner_text()
+    for page_id in ("ao46", "pad15", "air14", "air28", "av45", "rle204"):
         check_book(page_id)
     page.goto(url + "#saved")
     shown(".result .checked")

@@ -6,7 +6,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 allowed = {
     "assets": {".webp", ".png", ".svg", ".woff2"},
-    "books": {".part00", ".part01", ".pdf"},
+    "books": {".pdf"} | {f".part{i:02}" for i in range(100)},
     "data": {".json"},
     "lib": {".js"},
 }

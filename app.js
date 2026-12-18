@@ -1,3 +1,4 @@
+import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
 import {guides} from './guides.js';
 import {entries,tokens,fold,stem,related,Index} from './search.js';
@@ -51,14 +52,18 @@ function trackQuery(q){
 }
 const goto=(hash,replace=false)=>{if(!replace&&hash!==location.hash){savePos();history.pushState({inside:true,y:0},'',hash)}else history.replaceState({...history.state,y:0},'',hash);render()};
 function savePos(){history.replaceState({...history.state,y:scrollY},'')}
-function back(){if(history.state?.inside)history.back();else goto(route==='read'?'#book/'+byId.get(key).b:'#home',true)}
+function back(){
+ if(history.state?.inside)return history.back();
+ if(route==='read')return goto(caseAt(byId.get(key))?'#cases':'#book/'+byId.get(key).b,true);
+ goto(route==='questions'&&key?'#questions':'#home',true);
+}
 function setURL(hash){history.replaceState({...history.state},'',hash)}
 function pageHead(title,hint=''){
  return `<div class="pagehead"><button class="back ib" data-action="back" aria-label="Назад">${I('back')}</button><div><h1>${esc(title)}</h1>${hint?'<p>'+esc(hint)+'</p>':''}</div></div>`;
 }
 function makeNav(mobile){
  const tabs=mobile?[nav[0],['search','search','Поиск'],...nav.slice(1)]:nav;
- return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&route==='topic'||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
+ return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&['topic','cases','questions'].includes(route)||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
 }
 function header(){
  $('#head').innerHTML=`<div class="wrap head-inner"><a class="brand" href="#home" aria-label="Л-39, главная">${logo}<strong>Л-39</strong></a>
@@ -89,15 +94,152 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Учебная библиотека Л-39</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.2</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы'};
+const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
+const caseAt=e=>cases.find(c=>c.id===params.get('section')&&c.source===e?.id);
+const caseURL=c=>'#read/'+c.source+'?section='+c.id;
+function studyCards(){
+ const icon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+ return `<nav class="studyCards" aria-label="Учебные разделы">
+  <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
+  <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
+  <a href="#questions"><span>${icon('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.1')}</span>
+  <div><strong>Актуальные вопросы</strong><small>${questions.length} разборов</small></div>${I('right',18)}</a>
+ </nav>`;
+}
+const studyIndex=new Map([...cases,...questions].map(x=>{
+ const words=[x.title,x.group,x.aliases,x.short,x.detail,x.page].filter(Boolean).join(' ');
+ // Для коротких запросов и сокращений сохраняем также исходные формы слов.
+ const plain=fold(words).split(' ');
+ return [x,[...new Set([...plain,...plain.map(stem)])]];
+}));
+function studyMatches(list,query){
+ if(!query.trim())return list;
+ const terms=tokens(fold(query).split(' ').filter(w=>!['почему','такое','чем','отличается','как','зачем','при','от','и','на','для','ли','что'].includes(w)).join(' '));
+ if(!terms.length)return [];
+ return list.filter(x=>terms.every(t=>studyIndex.get(x).some(w=>w===t||t.length>=2&&w.startsWith(t))));
+}
+function studyHints(query){
+ if(exact||fold(query).length<2)return '';
+ const parts=[];
+ const special=/^(особые случаи|особый случай|особые случаи в полете|осл|осо)$/i.test(fold(query));
+ const faq=/^(вопросы|актуальные вопросы|вопрос|актуальные)$/i.test(fold(query));
+ const hits=special?cases:studyMatches(cases,query);
+ const qs=(faq?questions:studyMatches(questions,query)).filter(x=>!filter||x.refs.some(id=>byId.get(id)?.b===filter));
+ if(hits.length&&(!filter||filter==='rle')){
+  const c=hits[0],href=hits.length===1?caseURL(c):'#cases'+(special?'':'?q='+safe(query));
+  parts.push(`<a href="${href}">${I('book',18)}<span><small>Особые случаи в полёте · РЛЭ</small>${hits.length===1?esc(c.title):'Разделы главы VIII · '+hits.length}</span>${I('right',16)}</a>`);
+ }
+ if(qs.length){
+  const href=qs.length===1?'#questions/'+qs[0].id:'#questions'+(faq?'':'?q='+safe(query));
+  parts.push(`<a href="${href}">${I('text',18)}<span><small>Актуальные вопросы</small>${qs.length===1?esc(qs[0].title):'Вопросы по теме · '+qs.length}</span>${I('right',16)}</a>`);
+ }
+ return parts.length?'<div class="studyHints">'+parts.join('')+'</div>':'';
+}
+function studyList(){
+ const emergencies=route==='cases';
+ const items=emergencies?cases:questions;
+ const question=!emergencies&&items.find(x=>x.id===key);
+ if(question)return questionView(question);
+ const groups=[...new Set(items.map(x=>x.group))];
+ const savedOnly=!emergencies&&params.get('repeat')==='1';
+ const placeholder=emergencies?'Например, помпаж или шасси':'Поиск по вопросам и ответам';
+ main.innerHTML=`<div class="inner narrow study">
+ ${pageHead(studyNames[route],emergencies?'РЛЭ Л-39 · 2016 · Глава VIII, с. 149–184':'Короткие ответы, пояснения и страницы книг')}
+ ${emergencies?'<p class="studyNotice">Учебный указатель. Каждая ссылка открывает оригинал РЛЭ. Для полётов используйте действующую документацию вашего борта.</p>':''}
+ <form class="searchbar" id="studyform" role="search">${I('search',21)}
+ <input id="studyquery" type="search" aria-label="${placeholder}" placeholder="${placeholder}" autocomplete="off" maxlength="160" value="${esc(params.get('q')||'')}">
+ <button class="ib" type="button" aria-label="Очистить запрос" id="studyreset">${I('close')}</button></form>
+ <div class="studyTools"><select aria-label="Выберите тему" id="studygroup">
+ <option value="">${emergencies?'Все разделы':'Все темы'}</option>${groups.map(g=>`<option${g===params.get('group')?' selected':''}>${esc(g)}</option>`).join('')}</select>
+ ${emergencies?'<a href="#read/rle149" class="link">Начало главы '+I('up',15)+'</a>':`<button class="chip" id="repeat" aria-pressed="${savedOnly}">${I('save',16)} Повторить · ${repeat.size}</button>`}
+ </div>
+ <div id="studyresult"></div>${foot()}</div>`;
+ const field=$('#studyquery'),group=$('#studygroup'),flag=$('#repeat');
+ function update(change){
+  const q=field.value.trim(),g=group.value,only=flag?.getAttribute('aria-pressed')==='true';
+  $('#studyreset').hidden=!field.value;
+  if(change){
+   const p=new URLSearchParams();
+   if(field.value)p.set('q',field.value);
+   if(g)p.set('group',g);
+   if(only)p.set('repeat','1');
+   setURL('#'+route+(String(p)?'?'+p:''));
+  }
+  const matches=studyMatches(items,q).filter(x=>(!g||x.group===g)&&(!only||repeat.has(x.id)));
+  const out=$('#studyresult');
+  if(!matches.length){
+   const none=only&&!repeat.size;
+   out.innerHTML=`<div class="empty"><h2>${none?'Пока нечего повторять':'Совпадений нет'}</h2><p>${none?'Откройте вопрос и нажмите «Повторить позже».':'Измените запрос или выберите другую тему.'}</p>
+   <button id="clearstudy" class="secondary">${none?'К вопросам':'Сбросить фильтры'}</button>
+   ${q?`<a class="secondary" href="${searchLink(q)}">Искать в книгах</a>`:''}</div>`;
+   $('#clearstudy').onclick=()=>{field.value='';group.value='';flag?.setAttribute('aria-pressed','false');update(true)};
+   return;
+  }
+  out.innerHTML=`<p role="status" class="studyCount">Найдено ${matches.length} из ${items.length}</p>`+groups.map(g=>{
+   const subset=matches.filter(x=>x.group===g);
+   if(!subset.length)return '';
+   return `<section><h2>${esc(g)} <small>${subset.length}</small></h2><div class="studyRows">${subset.map(x=>`
+    <a href="${emergencies?caseURL(x):'#questions/'+x.id}">
+     <span>${highlight(x.title,q)}</span>
+     ${emergencies?`<b>с. ${x.page}</b>`:repeat.has(x.id)?I('save',17):''}${I('right',16)}
+    </a>`).join('')}</div></section>`;
+  }).join('');
+ }
+ field.oninput=group.onchange=()=>update(true);
+ $('#studyform').onsubmit=e=>{e.preventDefault();field.blur()};
+ $('#studyreset').onclick=()=>{field.value='';field.focus();update(true)};
+ if(flag)flag.onclick=()=>{flag.setAttribute('aria-pressed',String(flag.getAttribute('aria-pressed')!=='true'));update(true)};
+ update(false);
+}
+function questionView(x){
+ const fig=figs.find(f=>f.key===x.figure),g=guides.find(g=>g.key===x.topic);
+ const more=questions.filter(q=>q!==x&&(q.group===x.group||q.topic===x.topic)).slice(0,2);
+ document.title=x.title+' · Л-39';
+ main.innerHTML=`<article class="inner narrow answer">
+ ${pageHead('Актуальные вопросы')}
+ <div class="answerMeta"><span>${esc(x.group)}</span><button id="keep" class="chip"></button></div>
+ <h2>${esc(x.title)}</h2>
+ <p class="short">${esc(x.short)}</p><p>${esc(x.detail)}</p>
+ ${fig?`<div class="asidefig">${figCard(fig)}</div>`:''}
+ <h3>Где читать</h3><div class="studyRows">
+ ${x.refs.map(id=>{const e=byId.get(id);return `<a href="#read/${id}">${tag(e.b)}<span>${esc(e.title)}</span><b>с. ${e.n}</b>${I('right',16)}</a>`}).join('')}</div>
+ ${g?`<a class="link related" href="#topic/${g.key}">Тема «${esc(g.title)}» ${I('arrow',17)}</a>`:''}
+ ${more.length?`<h3>По этой теме</h3><div class="studyRows">${more.map(q=>`<a href="#questions/${q.id}"><span>${esc(q.title)}</span>${I('right',16)}</a>`).join('')}</div>`:''}
+ <a class="secondary full" href="#questions">Все вопросы ${I('list',17)}</a>${foot()}</article>`;
+ const button=$('#keep');
+ function redraw(){
+  button.setAttribute('aria-pressed',String(repeat.has(x.id)));
+  button.innerHTML=repeat.has(x.id)?I('check',16)+' На повторении':I('save',16)+' Повторить позже';
+ }
+ button.onclick=()=>{
+  if(repeat.has(x.id))repeat.delete(x.id);else repeat.add(x.id);
+  put('repeat',[...repeat]);redraw();
+ };
+ redraw();
+}
+// Полоса в поле страницы не меняет PDF и не скрывает текст.
+function locateHeading(box,e){
+ const selected=caseAt(e),canvas=$('canvas',box);
+ if(!selected||!canvas||!box.isConnected||angle!==0||reading!=='page'||box.querySelector('.headingMark'))return;
+ const sheet=document.createElement('div'),mark=document.createElement('div');
+ sheet.className='caseSheet';mark.className='headingMark';mark.setAttribute('aria-hidden','true');
+ mark.style.top=(selected.top/10)+'%';
+ canvas.replaceWith(sheet);sheet.append(canvas,mark);
+ const viewport=box.parentElement;
+ viewport.scrollTop=canvas.clientHeight*selected.top/1000-viewport.clientHeight*.16;
+}
+
+
 function home(){
  main.innerHTML=`<section class="hero"><div class="sky"></div><div class="wrap hero-inner"><div class="overline"><b></b>Интерактивный справочник</div>
   <h1>Л-39 Альбатрос</h1>
   <form class="searchbar" id="homeform" role="search">${I('search',23)}<input type="search" id="hero-input" name="q" placeholder="Поиск по всем книгам" aria-label="Поиск по всем книгам" autocomplete="off" enterkeyhint="search"><kbd>/</kbd><button aria-label="Найти">${I('arrow',23)}</button></form>
   <div class="chips quick">${chipLinks(variants)}</div></div></section>
-  <div class="wrap content">${recentPage()}
-    <section><div class="sectionhead"><h2>Библиотека</h2><span>4 книги <i></i>704 стр. PDF</span></div>
-    <div class="shelf">${['rle','pad','sd','ao'].map(bookCard).join('')}</div></section>
+  <div class="wrap content">${studyCards()}${recentPage()}
+    <section><div class="sectionhead"><h2>Библиотека</h2><span>5 книг <i></i>881 стр. PDF</span></div>
+    <div class="shelf">${['rle','pad','air','ao','av'].map(bookCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Ключевые темы</h2><a href="#topics">Все темы ${I('arrow',17)}</a></div>
     <div class="topicgrid">${guides.slice(0,6).map(topicCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Иллюстрации</h2><a href="#gallery">Все ${figs.length} ${I('arrow',17)}</a></div>
@@ -107,8 +249,8 @@ function home(){
  $('#hero-input').oninput=e=>{if(!e.isComposing&&e.target.value){goto(searchLink(e.target.value));const x=$('#query');x.focus();x.setSelectionRange(x.value.length,x.value.length)}};
 }
 function topics(){
- main.innerHTML=`<div class="wrap inner">${pageHead('Темы','Подборки по четырём книгам с переходами к первоисточникам.')}
- <div class="topicgrid">${guides.map(topicCard).join('')}</div>${foot()}</div>`;
+ main.innerHTML=`<div class="wrap inner">${pageHead('Темы','Подборки по материалам библиотеки с переходами к первоисточникам.')}
+ ${studyCards()}<div class="topicgrid">${guides.map(topicCard).join('')}</div>${foot()}</div>`;
 }
 function gallery(){
  const group=params.get('group')||'Все';
@@ -141,6 +283,7 @@ function topic(g){
  const f=figs.find(f=>f.key===g.figure);
  main.innerHTML=`<div class="wrap inner">${pageHead(g.title)}
  <div class="topic-layout"><div><div class="intro"><p>${g.intro}</p>${g.key==='lift'?compare():g.key==='airframe'?'<a href="#read/rle185" class="specs"><span>Размах <b>9,12 м</b></span><span>Длина <b>12,13 м</b></span><span>Крыло <b>18,8 м²</b></span></a>':''}</div>
+ ${g.key==='limits'?'<a class="secondary full reviewLink" href="#cases">Указатель особых случаев '+I('arrow',17)+'</a>':''}
  <a class="secondary full" href="${searchLink(g.query)}">${I('search',18)} Все упоминания в книгах ${I('arrow',17)}</a>
  <div class="asidefig">${figCard(f)}</div></div>
  <section><h2>Где читать</h2><div class="items">${g.links.map(([id,t,s])=>resultRow(byId.get(id),t,s,g.query)).join('')}</div></section>
@@ -160,6 +303,7 @@ function highlight(s,q){
 function showSaved(){
  const recentTab=key==='history',ids=(recentTab?historyList:saved).filter(k=>byId.has(k));
  main.innerHTML=`<div class="inner narrow">${pageHead('Закладки')}
+  ${repeat.size&&!recentTab?`<a class="secondary full reviewLink" href="#questions?repeat=1">${I('save',17)} Вопросы для повторения · ${repeat.size} ${I('right',17)}</a>`:''}
   <div class="chips filters"><a href="#saved" class="chip ${!recentTab?'chosen':''}">Сохранённые · ${saved.length}</a><a href="#saved/history" class="chip ${recentTab?'chosen':''}">Недавние</a></div>
   ${ids.length?'<div class="items">'+ids.map(id=>{const e=byId.get(id);return resultRow(e,e.title,e.chapter===e.title?'':e.chapter)}).join('')+'</div>':empty(recentTab?'Вы ещё не открывали книги':'Нет сохранённых страниц',recentTab?'Откройте раздел из библиотеки.':'Нажмите на значок закладки в читалке или рядом с результатом поиска.')}
   ${recentTab&&ids.length?'<button data-action="clearhistory" class="link">Очистить историю чтения</button>':''}${foot()}</div>`;
@@ -168,8 +312,8 @@ function empty(title,body){return `<div class="empty"><h2>${esc(title)}</h2><p>$
 function bookView(b){
  const book=books[b],last=historyList.find(id=>byId.get(id)?.b===b);
  let groups=[],current;
- for(const [n,t,head]of book.toc){
-  if(head){current={n,t,links:[]};groups.push(current)}else current.links.push({n,t});
+ for(const [n,t,head,section]of book.toc){
+  if(head){current={n,t,links:[]};groups.push(current)}else current.links.push({n,t:t===current.t&&['air','av'].includes(b)?'Открыть раздел':t,section});
  }
  main.innerHTML=`<div class="inner narrow">${pageHead(book.name)}<div class="bookhero ${b}">${art(b)}
  <div>${tag(b)} <span class="sub">${book.count} стр. PDF</span><h2>${book.title}</h2>
@@ -177,7 +321,7 @@ function bookView(b){
  <a class="secondary" href="#search?b=${b}">${I('search',18)} Поиск</a>${pdfButton(b)}</div></div></div>
  <div class="note">${book.note}</div><div class="sectionhead"><h2>Оглавление</h2><button class="secondary" data-action="jump">К странице ${I('up',16)}</button></div>
  <div class="toc">${groups.map((c,i)=>`<details ${i===0?'open':''}><summary><span>${c.t}</span><small>${c.n}</small>${I('down',17)}</summary>
- ${c.links.map(x=>`<a href="#read/${b+x.n}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
+ ${c.links.map(x=>`<a href="#read/${b+x.n}${x.section?'?section='+x.section:''}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
 }
 function pdfButton(b){
  return `<button type="button" class="secondary" data-action="pdf" data-book="${b}" aria-label="Открыть файл PDF">${I('download',16)} PDF</button>`;
@@ -236,14 +380,14 @@ function runQuery(){
  $('[data-action="erase"]').hidden=!phrase;
  if(!q){
   searchControls();
-  out.innerHTML=`${recent.length?'<div class="sectionhead"><h2>Недавние запросы</h2><button class="link" data-action="clearqueries">Очистить</button></div><div class="chips">'+chipLinks(recent)+'</div>':''}
+  out.innerHTML=`${studyCards()}${recent.length?'<div class="sectionhead"><h2>Недавние запросы</h2><button class="link" data-action="clearqueries">Очистить</button></div><div class="chips">'+chipLinks(recent)+'</div>':''}
    <div class="sectionhead"><h2>С чего начать</h2></div>
    <div class="chips">${chipLinks([...variants,'Су','Перегрузка','Авиагоризонт','Топливная система','Шасси','Гидросистема'])}</div>
    <p class="note">Можно вводить слова в разных формах, сокращения и обозначения. Для поиска дословного выражения включите «Точная фраза».</p>
    <div class="topicgrid two">${guides.slice(0,4).map(topicCard).join('')}</div>`;return;
  }
  if(!ready){
-  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель четырёх книг…</div>';return;
+  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель пяти книг…</div>';return;
  }
  if(!$('#options').children.length)searchControls();
  if(worker)worker.postMessage({type:'search',q,id,exact});
@@ -266,13 +410,14 @@ function showResults(){
   }
  }
  const ids=filtered.slice(0,visible).map(v=>v.id);
+ const hints=studyHints(q);
  const content=filtered.length?`<div class="sectionhead"><h2>Результаты</h2><span role="status">${count(filtered.length)}</span></div>
  <div id="matches" class="items"></div>${visible<filtered.length?'<button class="secondary full more" data-action="more">Показать ещё '+Math.min(20,filtered.length-visible)+' '+I('down',16)+'</button>':''}`:
- `<div class="empty"><h2>Совпадений нет</h2><p>${exact?'Выключите точную фразу или сократите запрос.':filter?'Попробуйте поиск во всех книгах.':'Попробуйте другой термин или сокращение. В сканах возможны ошибки распознавания.'}</p>
+ `<div class="empty"><h2>${hints?'В тексте книг совпадений нет':'Совпадений нет'}</h2><p>${exact?'Выключите точную фразу или сократите запрос.':filter?'Попробуйте поиск во всех книгах.':'Попробуйте другой термин или сокращение. В сканах возможны ошибки распознавания.'}</p>
  ${filter?'<button class="secondary" data-action="filter" data-b="">Все книги</button>':exact?'<button class="secondary" data-action="loose">Поиск по смыслу темы</button>':chipLinks(['Закрылки','Су','АИ-25ТЛ'])}</div>`;
- $('#results').innerHTML=`${match}${suggestions.length>1?'<div class="chips related">'+suggestions.slice(1).map(z=>'<a class="chip" href="#topic/'+z.key+'">'+z.title+' ↗</a>').join('')+'</div>':''}
+ $('#results').innerHTML=`${hints}${match}${suggestions.length>1?'<div class="chips related">'+suggestions.slice(1).map(z=>'<a class="chip" href="#topic/'+z.key+'">'+z.title+' ↗</a>').join('')+'</div>':''}
  ${extra.length?'<details class="also" '+(!filtered.length?'open':'')+'><summary>Связанные разделы · '+extra.length+I('down',17)+'</summary><div class="items">'+extra.join('')+'</div></details>':''}${content}
- <p class="note">Три книги распознаны по сканам. Проверяйте формулы и числа на исходной странице.</p>`;
+ <p class="note">Четыре книги распознаны по сканам. Проверяйте формулы и числа на исходной странице.</p>`;
  if(ids.length){
   if(worker)worker.postMessage({type:'snippets',id:seq,q,exact,ids});
   else snippets(ids.map(k=>[k,fallback.snippet(k,q,exact)]));
@@ -318,13 +463,13 @@ function jump(b,e){
  type.onchange=()=>{
    hint.textContent=type.value==='file'?'Листы 1–'+book.count:'Страницы '+pages[0][0]+'–'+pages.at(-1)[0];
    input.value=type.value==='file'?e?.f||1:e?.n||pages[0][0];input.select()
- };if(e&&expanded&&reading!=='text'&&b!=='rle')type.value='file';type.onchange();
+ };if(e&&expanded&&reading!=='text'&&['pad','ao'].includes(b))type.value='file';type.onchange();
  $('#jumpform').onsubmit=evt=>{
   evt.preventDefault();const n=Number(input.value),pdf=type.value==='file';
   let row=pages.find(([z,f,s])=>pdf?f===n:z===n||(s===2&&z+1===n));
   if(pdf&&b==='pad'&&n===61)row=pages.find(r=>r[1]===60);
   if(!row){hint.textContent=pdf&&b==='ao'&&n===137?'В исходном PDF лист 137 пуст.':'Этого номера нет в загруженной книге.';return}
-  dialog.close();expanded=pdf;goto(linkTo(b+row[0],params.get('q')),route==='read');
+  dialog.close();expanded=pdf&&['pad','ao'].includes(b);goto(linkTo(b+row[0],params.get('q')),route==='read');
  };
 }
 function reader(e){
@@ -332,7 +477,7 @@ function reader(e){
 
  historyList=[e.id,...historyList.filter(id=>id!==e.id)].slice(0,50);put('history',historyList);
  main.innerHTML=`<div class="reader">
- <div class="rhead">${btn('back','back','Назад')}<a class="rtitle" href="#book/${e.b}"><strong>${esc(e.title)}</strong><span>${bname(e)} · PDF ${e.f}</span></a>
+ <div class="rhead">${btn('back','back','Назад')}<a class="rtitle" href="#book/${e.b}"><strong>${esc(caseAt(e)?.title||e.title)}</strong><span>${bname(e)} · PDF ${e.f}</span></a>
   <a class="ib" href="#book/${e.b}" aria-label="Оглавление">${I('list')}</a>${saveBtn(e.id)}
   ${btn('readmore','info','Источник и файл PDF')}</div>
   <div class="rbar"><button class="mode" data-action="page">Оригинал</button><button class="mode" data-action="text">Текст</button>
@@ -371,21 +516,23 @@ async function drawReader(){
  $('.rfoot [data-action=prev]').disabled=!adjacent(e,-1);
  $('.rfoot [data-action=next]').disabled=!adjacent(e,1);
  const pages=books[e.b].pages;
- const pagesLabel=expanded&&!isText&&e.b!=='rle'?'Лист PDF '+e.f+' <small>из '+books[e.b].count+'</small>':'с. '+e.n+(e.side===2?'–'+(e.n+1):'')+' <small>из '+pages.at(-1)[0]+'</small>';
+ const pagesLabel=expanded&&!isText&&['pad','ao'].includes(e.b)?'Лист PDF '+e.f+' <small>из '+books[e.b].count+'</small>':'с. '+e.n+(e.side===2?'–'+(e.n+1):'')+' <small>из '+pages.at(-1)[0]+'</small>';
  $('.rfoot [data-action=jump]').innerHTML=I('book',17)+' '+pagesLabel+I('down',16);
  $('.rbar [data-action=rotate]').hidden=isText;
  $$('.rbar .mode').forEach(n=>n.classList.toggle('on',n.dataset.action===reading));
  $('#viewport').scrollTo(0,0);
  if(!isText){
   box.innerHTML='<div class="loading">Открываем страницу…</div>';
-  try{await renderPage(box,e,expanded,angle)}
+  try{await renderPage(box,e,expanded,angle);locateHeading(box,e)}
   catch{if(box.isConnected)box.innerHTML=`<div class="empty">Не удалось открыть оригинал. Проверьте подключение или офлайн-загрузку.<p><button class="secondary" data-action="retryread">Повторить</button> ${pdfButton(e.b)}</p></div>`}
  }else{
-  const s=texts?.[e.id]?.[0],q=params.get('q')||'';
+  const s=texts?.[e.id]?.[0],q=caseAt(e)?.title||params.get('q')||'';
   box.innerHTML=`<div class="transcript"><div class="notice">${e.b==='rle'?'Текст из PDF. Таблицы и формулы смотрите в оригинале.':'Текст по скану. Возможны ошибки распознавания. Формулы, числа и обозначения сверяйте с оригиналом.'}</div>
    ${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
    ${s?s.split('\\n').map(l=>'<p>'+highlight(l,q)+'</p>').join(''):loadError?'Текст недоступен.':texts?'На этом листе нет текста. Перейдите к оригиналу.':'Загружаем текст…'}</div>`;
-  if(q&&$('mark',box))$('mark',box).scrollIntoView({block:'center'});
+  const heading=caseAt(e);
+  const target=heading&&$$('p',box).find(node=>fold(node.textContent).includes(fold(heading.title).slice(0,40)));
+  if(q)(target||$('mark',box))?.scrollIntoView({block:'center'});
  }
 }
 function readerInfo(){
@@ -393,12 +540,12 @@ function readerInfo(){
  modal(`<div class="modhead"><div>${tag(e.b)}<h2>${books[e.b].title}</h2></div>${btn('close','close','Закрыть')}</div>
   <p>${storagePage(e)} из ${books[e.b].count}</p>
   <p>${books[e.b].note}</p>${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
-  <div class="actions">${e.b!=='rle'?'<button class="secondary" data-action="spread">'+(expanded?'Одна страница':'Весь разворот')+'</button>':''}${pdfButton(e.b)}
+  <div class="actions">${['pad','ao'].includes(e.b)?'<button class="secondary" data-action="spread">'+(expanded?'Одна страница':'Весь разворот')+'</button>':''}${pdfButton(e.b)}
   <a class="secondary" href="#search?b=${e.b}">${I('search',17)} В книге</a></div>
   <p class="notice">Учебная копия. Сверяйте данные с действующей документацией.</p>`);
 }
 function offlineDialog(){
- const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все четыре книги, поиск и иллюстрации на этом устройстве. Потребуется около 70 МБ.';
+ const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все пять книг, поиск и иллюстрации на этом устройстве. Потребуется около 145 МБ.';
  modal(`<div class="modhead"><h2>Чтение без сети</h2>${btn('close','close','Закрыть')}</div>
  <p>${text}</p>
  ${progress!==null?'<progress max="100" value="'+progress+'"></progress><p id="percent">'+progress+'%</p>':offline?'<button class="secondary" data-action="remove">Удалить офлайн-копии книг</button>':'<button class="primary full" data-action="download">'+I('cloud')+' Сохранить для офлайна</button>'}
@@ -410,7 +557,7 @@ async function getOffline(){
  try{
   await downloadAll(p=>{progress=p;updateOffline();if(dialog.open&&dialog.matches('.offlinebox')){$('progress',dialog).value=p;$('#percent').textContent=p+'%'}});
   offline=await offlineState();if(!offline)throw Error('Проверка загрузки не пройдена.');
-  notify('Все четыре книги сохранены');
+  notify('Все пять книг сохранены');
  }catch(e){notify('Не удалось завершить загрузку');if(dialog.open&&dialog.matches('.offlinebox'))modal(`<div class="modhead"><h2>Загрузка прервана</h2>${btn('close','close','Закрыть')}</div><p>${esc(e.message)} Проверьте сеть и свободное место.</p><button class="secondary" data-action="download">Повторить</button>`)}
  finally{progress=null;updateOffline();if(dialog.open&&dialog.matches('.offlinebox'))offlineDialog()}
 }
@@ -421,10 +568,10 @@ function render(){
  if(dialog.open)dialog.close();
  if(route==='book'&&!Object.hasOwn(books,key)||route==='read'&&!byId.has(key)||route==='topic'&&!guides.some(v=>v.key===key))route='home';
  document.body.dataset.view=route;header();
- document.title=(route==='read'?byId.get(key).title:route==='book'?books[key].name:route==='topic'?guides.find(g=>g.key===key).title:nav.find(n=>n[0]===route)?.[2]||'Справочник')+' · Л-39 Альбатрос';
+ document.title=(Object.hasOwn(studyNames,route)?studyNames[route]:route==='read'?(caseAt(byId.get(key))?.title||byId.get(key).title):route==='book'?books[key].name:route==='topic'?guides.find(g=>g.key===key).title:nav.find(n=>n[0]===route)?.[2]||'Справочник')+' · Л-39 Альбатрос';
  if(route!=='search')pendingRestore=0;
- if(route!=='read'){angle=0;zoom=1;expanded=false;reading='page'}
- const handlers={home,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
+ if(route!=='read'||caseAt(byId.get(key))){angle=0;zoom=1;expanded=false;reading='page'}
+ const handlers={home,cases:studyList,questions:studyList,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
  if(Object.hasOwn(handlers,route))handlers[route]();else home();
  window.scrollTo(0,backPos);
  if(route==='search'&&phrase&&backPos)pendingRestore=backPos;
@@ -489,7 +636,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
- if(e.key==='/'){e.preventDefault();if(route!=='search')goto('#search');$('#query')?.focus()}
+ if(e.key==='/'){e.preventDefault();if($('#studyquery'))return $('#studyquery').focus();if(route!=='search')goto('#search');$('#query')?.focus()}
  if(route==='read'&&['ArrowRight','ArrowLeft'].includes(e.key))turnPage(e.key==='ArrowRight'?1:-1);
  if(e.key==='Escape'&&route!=='home')back()
 });
@@ -498,7 +645,18 @@ window.addEventListener('popstate',()=>{if(!books)return;backPos=history.state?.
 async function init(){
  try{
   [books,figs]=await Promise.all([json('catalog'),json('figures')]);
+  updateCatalog(books.rle);
   ({list,byId}=entries(books,figs));
+  if(!get('edition1980',false)){
+   // Сохраняем старые номера отдельно. У разных изданий нет общей пагинации.
+   const matches={"sd15": "air7", "sd18": "air12", "sd19": "air13", "sd20": "air14", "sd40": "air26", "sd42": "air28", "sd49": "air80", "sd59": "air56", "sd71": "air99", "sd86": "air110", "sd96": "air101", "sd99": "air103", "sd120": "air129", "sd122": "air130", "sd134": "air138", "sd144": "air153", "sd178": "air160", "sd185": "air169", "sd194": "air182", "sd196": "air186", "sd205": "air197", "sd216": "air211", "sd218": "air213"};
+   const migrate=ids=>[...new Set(ids.map(k=>matches[k]||k).filter(k=>byId.has(k)))];
+   const old=saved.filter(k=>k.startsWith('sd'));
+   if(old.length)put('legacySD',old);
+   saved=migrate(saved);historyList=migrate(historyList);
+   put('saved',saved);put('history',historyList);put('edition1980',true);
+   if(old.some(k=>!matches[k]))notify('У части закладок СД нет соответствия в новом издании');
+  }
   saved=saved.filter(k=>byId.has(k));historyList=historyList.filter(k=>byId.has(k));
   render();loadTexts();
   prepare().then(offlineState).then(v=>{offline=v;updateOffline()}).catch(()=>{});

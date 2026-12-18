@@ -16,8 +16,8 @@ const ids=(query,exact=false)=>idx.search(query,exact).map(h=>h.id);
 const topic='коэффициент подъёмной силы';
 
 test('Учтены все листы, кроме известного повтора и пустого листа',()=>{
- assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),704);
- assert.equal(list.length,1142);
+ assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),881);
+ assert.equal(list.length,1134);
  assert.equal(byId.size,list.length);
  assert.deepEqual([...byId.keys()].sort(),Object.keys(pages).sort());
  for(const [b,book] of Object.entries(catalog)){
@@ -32,7 +32,12 @@ test('Учтены все листы, кроме известного повто
   }
  }
  assert.deepEqual([45,46,47,48].map(n=>byId.get('ao'+n).f),[23,24,24,23]);
- assert.equal(byId.get('sd40').side,2);
+ assert.equal(byId.get('air26').side,2);
+ assert.equal(byId.get('air28').f,27);
+ assert.equal(byId.get('air256').f,255);
+ assert.ok(ids('вооружение').includes('av3'));
+ assert.ok(ids('компрессор').includes('air169'));
+ assert.ok(!list.some(e=>e.b==='sd'));
 });
 test('16 тем и 34 иллюстрации ведут к существующим страницам',()=>{
  const keys=new Set(figures.map(f=>f.key));
@@ -53,18 +58,18 @@ test('Су, механизация и угол атаки находятся с 
  assert.deepEqual(results.slice(0,2),['pad15','pad14']);
  assert.deepEqual(results,ids('коэффициент подъемной силы'));
  assert.deepEqual(results,ids('коэффициент подьёмной силы'));
- assert.ok(results.includes('sd20'));
+ assert.ok(results.includes('air14'));
  assert.ok(results.includes('pad10'));
  for(const q of ['Cy','C_y','сУ','Сy','Cу']){
   assert.deepEqual(ids(q),ids('Су'));
   assert.equal(related(q)[0]?.key,'lift');
  }
  const mechanical=ids('Как влияет механизация на коэффициент подъемной силы?');
- for(const k of ['pad14','pad15','sd20'])assert.ok(mechanical.includes(k),k);
+ for(const k of ['pad14','pad15','air14'])assert.ok(mechanical.includes(k),k);
  assert.ok(ids('щелевой эффект').includes('pad15'));
  assert.ok(ids('угол атаки').includes('pad10'));
  assert.equal(related('подъёмная сила')[0].key,'lift');
- assert.deepEqual([...new Set(related(topic)[0].links.map(x=>byId.get(x[0]).b))].sort(),Object.keys(catalog).sort());
+ assert.deepEqual([...new Set(related(topic)[0].links.map(x=>byId.get(x[0]).b))].sort(),['air','ao','pad','rle']);
 });
 test('Точная фраза использует только основной текст страницы',()=>{
  const exact=ids(topic,true);
@@ -80,7 +85,7 @@ test('Запросы по обозначениям, системам и слов
  assert.deepEqual(ids('РСБН-5С'),ids('rsbn5c'));
  assert.equal(related('закрылок')[0].key,'flaps');
  assert.ok(ids('закрылки').includes('rle190'));
- assert.ok(ids('гидросистема').includes('sd49'));
+ assert.ok(ids('гидросистема').includes('air80'));
  assert.ok(ids('приборная доска').includes('rle204'));
  assert.ok(ids('РСБН-5С').some(id=>id.startsWith('ao')));
 });
@@ -89,7 +94,8 @@ test('Файлы PDF совпадают с оригиналами после о�
   ao:'f7a57e7a5014ec03d5d99f773d835fb0dcf2a784e531bbd3c3c4eab90b179553',
   pad:'d3bb66b9bfc8f3c03acecb9f608aaa3b5ca64ebda77d678b4b0c491cf562a262',
   rle:'678e279259bea133b30d69c4368bac1f689bcb0d752a0714e8cea6a5dd38261f',
-  sd:'277a373c8656543e5ae7174380675a6f67d8f7620f7d3032e92cf889daca874c'
+  air:'79a6b68bc21a0cb892049f595cb880688b13e9bedf377f0b095667bfa9af3b5e',
+  av:'3d4ab8a7cee32141be4e5b77ead7b0677833ecb895dcfe0fa89efdc2125349b0'
  };
  for(const [b,parts] of Object.entries(sources)){
   const digest=createHash('sha256');
