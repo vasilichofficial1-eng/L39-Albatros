@@ -33,10 +33,35 @@ test('Вопросы ведут на доступные страницы, в т�
  assert.ok(questions.length>=12);
  for(const q of questions){
   assert.match(q.id,/^[a-z0-9-]+$/);
-  assert.ok(q.short&&q.detail&&q.refs.length);
+  if(q.kind)assert.ok(q.body&&q.links.length&&q.refs.length);
+  else assert.ok(q.short&&q.detail&&q.refs.length);
   for(const id of q.refs)assert.ok(byId.has(id),id);
   if(q.figure)assert.ok(figs.some(f=>f.key===q.figure),q.figure);
-  assert.ok(guides.some(g=>g.key===q.topic),q.topic);
+  if(!q.kind)assert.ok(guides.some(g=>g.key===q.topic),q.topic);
  }
  assert.ok(read('files.json').files.includes('study.js'));
+});
+
+test('Карточки Попкова — все группы, номера, условия и источники',()=>{
+ const rows=questions.filter(q=>q.kind);
+ assert.equal(questions.length,300);
+ assert.equal(rows.length,288);
+ for(const [kind,count] of Object.entries({exam:35,extra:32,task:19,problem:52,self:25,one:38,two:31,example:49,inline:7})){
+  const group=rows.filter(q=>q.kind===kind);
+  assert.equal(group.length,count,kind);
+  assert.equal(new Set(group.map(x=>x.label)).size,count);
+ }
+ for(const q of rows){
+  assert.ok(q.source===q.refs[0]&&q.top>0&&q.top<1000,q.id);
+  for(const n of q.links)assert.ok(byId.has('pop'+n),q.id);
+  assert.ok(!/[\uE000-\uF8FF]/u.test(q.body));
+ }
+ const card=id=>rows.find(q=>q.id==='pop-'+id);
+ assert.ok(card('exam-15').body.includes('боковым ветром'));
+ assert.ok(card('exam-15').refs.includes('pop128'));
+ assert.equal(card('extra-4').body.split('•').length,8);
+ assert.equal(card('task-4').body.split('•').length,3);
+ assert.ok(card('task-19').body.includes('скоростной напор'));
+ assert.equal(rows.filter(x=>x.label.startsWith('Расчёт')).length,22);
+ assert.ok(read('files.json').files.includes('popkov.js'));
 });

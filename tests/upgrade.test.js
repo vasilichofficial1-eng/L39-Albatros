@@ -9,8 +9,8 @@ const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const saved of [true,false])test('Переход с 1.3, офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
- const events={},storage=new Map(),old=prefix+'r4',current=prefix+revision;
+for(const prior of ['r4','r5'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
+ const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],
   delete:async k=>storage.delete(k),
@@ -21,7 +21,7 @@ for(const saved of [true,false])test('Переход с 1.3, офлайн-коп
   }
  };
  const before=await caches.open(old);
- for(const p of ['index.html','books/pad.pdf','assets/atlas/pad0.bin','data/pages.json','data/catalog.json','books/ao.pdf']){
+ for(const p of ['index.html',...(prior==='r4'?['books/pad.pdf']:sources.pad.map(n=>'books/'+n)),'assets/atlas/pad0.bin','data/pages.json','data/catalog.json','books/ao.pdf']){
   if(saved||!p.startsWith('books/'))await before.put(scope+p,new Response('old'));
  }
  const self={registration:{scope},clients:{claim:async()=>{}},skipWaiting:async()=>{},
@@ -37,9 +37,11 @@ for(const saved of [true,false])test('Переход с 1.3, офлайн-коп
  const after=await caches.open(current);
  assert.equal(await after.match(scope+'books/pad.pdf'),undefined);
  for(const p of files)assert.equal(!!await after.match(scope+p),saved||!p.startsWith('books/'),p);
- for(const p of ['data/catalog.json','data/pages.json','assets/atlas/pad0.bin','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
+ for(const p of ['data/catalog.json','data/pages.json','popkov.js','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
+ assert.equal(await (await after.match(scope+'assets/atlas/pad0.bin')).text(),prior==='r4'?'new':'old');
  if(saved){
-  for(const name of sources.pad)assert.equal(await (await after.match(scope+'books/'+name)).text(),'new');
+  assert.equal(await (await after.match(scope+'books/pop.pdf')).text(),'new');
+  for(const name of sources.pad)assert.equal(await (await after.match(scope+'books/'+name)).text(),prior==='r4'?'new':'old');
   assert.equal(await (await after.match(scope+'books/ao.pdf')).text(),'old');
  }
 });

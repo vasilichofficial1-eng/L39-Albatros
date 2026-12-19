@@ -1,5 +1,5 @@
 {
-  "revision": "r5",
+  "revision": "r6",
   "files": [
     "app.js",
     "art.js",
@@ -142,6 +142,7 @@
     "books/pad.part02",
     "books/pad.part03",
     "books/pad.part04",
+    "books/pop.pdf",
     "books/rle.pdf",
     "data/catalog.json",
     "data/figures.json",
@@ -156,6 +157,7 @@
     "manifest.webmanifest",
     "offline.js",
     "pdf.js",
+    "popkov.js",
     "search.js",
     "study.js",
     "style.css",

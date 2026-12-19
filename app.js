@@ -54,7 +54,7 @@ const goto=(hash,replace=false)=>{if(!replace&&hash!==location.hash){savePos();h
 function savePos(){history.replaceState({...history.state,y:scrollY},'')}
 function back(){
  if(history.state?.inside)return history.back();
- if(route==='read')return goto(caseAt(byId.get(key))?'#cases':'#book/'+byId.get(key).b,true);
+ if(route==='read'){const e=byId.get(key),x=caseAt(e);return goto(x?(e.b==='pop'?'#questions/'+x.id:'#cases'):'#book/'+e.b,true)}
  goto(route==='questions'&&key?'#questions':'#home',true);
 }
 function setURL(hash){history.replaceState({...history.state},'',hash)}
@@ -94,10 +94,10 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.4</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.5</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
-const caseAt=e=>cases.find(c=>c.id===params.get('section')&&c.source===e?.id);
+const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
 const caseURL=c=>'#read/'+c.source+'?section='+c.id;
 function studyCards(){
  const icon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
@@ -105,11 +105,11 @@ function studyCards(){
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
   <a href="#questions"><span>${icon('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.1')}</span>
-  <div><strong>Актуальные вопросы</strong><small>${questions.length} разборов</small></div>${I('right',18)}</a>
+  <div><strong>Актуальные вопросы</strong><small>${many(questions.length,'карточка','карточки','карточек')}</small></div>${I('right',18)}</a>
  </nav>`;
 }
 const studyIndex=new Map([...cases,...questions].map(x=>{
- const words=[x.title,x.group,x.aliases,x.short,x.detail,x.page].filter(Boolean).join(' ');
+ const words=[x.title,x.group,x.aliases,x.short,x.detail,x.page,x.body,x.label,x.source?.slice(3)].filter(Boolean).join(' ');
  // Для коротких запросов и сокращений сохраняем также исходные формы слов.
  const plain=fold(words).split(' ');
  return [x,[...new Set([...plain,...plain.map(stem)])]];
@@ -132,10 +132,21 @@ function studyHints(query){
   parts.push(`<a href="${href}">${I('book',18)}<span><small>Особые случаи в полёте · РЛЭ</small>${hits.length===1?esc(c.title):'Разделы главы VIII · '+hits.length}</span>${I('right',16)}</a>`);
  }
  if(qs.length){
-  const href=qs.length===1?'#questions/'+qs[0].id:'#questions'+(faq?'':'?q='+safe(query));
+  const href=qs.length===1?'#questions/'+qs[0].id:'#questions'+(filter==='pop'?'?set=pop'+(faq?'':'&q='+safe(query)):faq?'':'?q='+safe(query));
   parts.push(`<a href="${href}">${I('text',18)}<span><small>Актуальные вопросы</small>${qs.length===1?esc(qs[0].title):'Вопросы по теме · '+qs.length}</span>${I('right',16)}</a>`);
  }
  return parts.length?'<div class="studyHints">'+parts.join('')+'</div>':'';
+}
+const sets={all:'Все',pop:'Конспект',exam:'К зачёту',calc:'Расчёты',ind:'Индивидуальные',base:'Разборы'};
+function inSet(x,mode){
+ switch(mode){
+  case 'pop':return !!x.kind;
+  case 'exam':return ['exam','extra','task'].includes(x.kind);
+  case 'calc':return ['task','self','example'].includes(x.kind)||x.label?.startsWith('Расчёт')||x.id==='pop-one-q-21';
+  case 'ind':return ['one','two'].includes(x.kind);
+  case 'base':return !x.kind;
+  default:return true;
+ }
 }
 function studyList(){
  const emergencies=route==='cases';
@@ -143,14 +154,16 @@ function studyList(){
  const question=!emergencies&&items.find(x=>x.id===key);
  if(question)return questionView(question);
  const groups=[...new Set(items.map(x=>x.group))];
+ let mode=!emergencies&&Object.hasOwn(sets,params.get('set'))?params.get('set'):'all';
  const savedOnly=!emergencies&&params.get('repeat')==='1';
  const placeholder=emergencies?'Например, помпаж или шасси':'Поиск по вопросам и ответам';
  main.innerHTML=`<div class="inner narrow study">
- ${pageHead(studyNames[route],emergencies?'РЛЭ Л-39 · 2016 · Глава VIII, с. 149–184':'Короткие ответы, пояснения и страницы книг')}
+ ${pageHead(studyNames[route],emergencies?'РЛЭ Л-39 · 2016 · Глава VIII, с. 149–184':'Вопросы, расчёты и материалы для подготовки')}
  ${emergencies?'<p class="studyNotice">Учебный указатель. Каждая ссылка открывает оригинал РЛЭ. Для полётов используйте действующую документацию вашего борта.</p>':''}
  <form class="searchbar" id="studyform" role="search">${I('search',21)}
  <input id="studyquery" type="search" aria-label="${placeholder}" placeholder="${placeholder}" autocomplete="off" maxlength="160" value="${esc(params.get('q')||'')}">
  <button class="ib" type="button" aria-label="Очистить запрос" id="studyreset">${I('close')}</button></form>
+ ${emergencies?'':`<div class="popPills" aria-label="Фильтр карточек">${Object.entries(sets).map(([v,t])=>`<button type="button" class="chip" data-set="${v}">${t}</button>`).join('')}</div>`}
  <div class="studyTools"><select aria-label="Выберите тему" id="studygroup">
  <option value="">${emergencies?'Все разделы':'Все темы'}</option>${groups.map(g=>`<option${g===params.get('group')?' selected':''}>${esc(g)}</option>`).join('')}</select>
  ${emergencies?'<a href="#read/rle149" class="link">Начало главы '+I('up',15)+'</a>':`<button class="chip" id="repeat" aria-pressed="${savedOnly}">${I('save',16)} Повторить · ${repeat.size}</button>`}
@@ -160,21 +173,23 @@ function studyList(){
  function update(change){
   const q=field.value.trim(),g=group.value,only=flag?.getAttribute('aria-pressed')==='true';
   $('#studyreset').hidden=!field.value;
+  for(const chip of $$('[data-set]'))chip.setAttribute('aria-pressed',String(chip.dataset.set===mode));
+  for(const opt of Array.from(group.options))if(opt.value)opt.hidden=!items.some(x=>x.group===opt.value&&inSet(x,mode));
   if(change){
    const p=new URLSearchParams();
    if(field.value)p.set('q',field.value);
    if(g)p.set('group',g);
-   if(only)p.set('repeat','1');
+   if(only)p.set('repeat','1');if(mode!=='all')p.set('set',mode);
    setURL('#'+route+(String(p)?'?'+p:''));
   }
-  const matches=studyMatches(items,q).filter(x=>(!g||x.group===g)&&(!only||repeat.has(x.id)));
+  const matches=studyMatches(items,q).filter(x=>inSet(x,mode)&&(!g||x.group===g)&&(!only||repeat.has(x.id)));
   const out=$('#studyresult');
   if(!matches.length){
    const none=only&&!repeat.size;
    out.innerHTML=`<div class="empty"><h2>${none?'Пока нечего повторять':'Совпадений нет'}</h2><p>${none?'Откройте вопрос и нажмите «Повторить позже».':'Измените запрос или выберите другую тему.'}</p>
    <button id="clearstudy" class="secondary">${none?'К вопросам':'Сбросить фильтры'}</button>
    ${q?`<a class="secondary" href="${searchLink(q)}">Искать в книгах</a>`:''}</div>`;
-   $('#clearstudy').onclick=()=>{field.value='';group.value='';flag?.setAttribute('aria-pressed','false');update(true)};
+   $('#clearstudy').onclick=()=>{mode='all';field.value='';group.value='';flag?.setAttribute('aria-pressed','false');update(true)};
    return;
   }
   out.innerHTML=`<p role="status" class="studyCount">Найдено ${matches.length} из ${items.length}</p>`+groups.map(g=>{
@@ -182,22 +197,68 @@ function studyList(){
    if(!subset.length)return '';
    return `<section><h2>${esc(g)} <small>${subset.length}</small></h2><div class="studyRows">${subset.map(x=>`
     <a href="${emergencies?caseURL(x):'#questions/'+x.id}">
-     <span>${highlight(x.title,q)}</span>
+     <span>${x.kind?`<small class="popLabel">${esc(x.label)} · с. ${x.source.slice(3)}</small>`:''}${highlight(x.title,q)}</span>
      ${emergencies?`<b>с. ${x.page}</b>`:repeat.has(x.id)?I('save',17):''}${I('right',16)}
     </a>`).join('')}</div></section>`;
   }).join('');
  }
+ for(const chip of $$('[data-set]'))chip.onclick=()=>{mode=chip.dataset.set;group.value='';update(true)};
  field.oninput=group.onchange=()=>update(true);
  $('#studyform').onsubmit=e=>{e.preventDefault();field.blur()};
  $('#studyreset').onclick=()=>{field.value='';field.focus();update(true)};
  if(flag)flag.onclick=()=>{flag.setAttribute('aria-pressed',String(flag.getAttribute('aria-pressed')!=='true'));update(true)};
  update(false);
 }
+const extraSources={'pop-exam-23':[75,77],'pop-exam-33':[72,73,74,75],'pop-extra-1':[241],'pop-extra-2':[4],'pop-extra-3':[185]};
+function popCard(x){
+ const siblings=questions.filter(q=>q.kind===x.kind),i=siblings.indexOf(x);
+ const source=byId.get(x.source),example=x.kind==='example';
+ const data=x.id.startsWith('pop-one-calc')?35:x.id.startsWith('pop-two-calc')?98:0;
+ const rle=extraSources[x.id]||[];
+ const turn=(q,label)=>q?`<a class="secondary" href="#questions/${q.id}">${label}</a>`:'';
+ const first=x.body.split('\n')[0];
+ const standAlone=!example&&!x.title.endsWith('…')&&first.replace(/[:;.]+$/,'')===x.title;
+ const body=standAlone?x.body.split('\n').slice(1).join('\n'):x.body;
+ const caption=x.title.endsWith('…')?x.group+' · '+x.label:x.title;
+ return `<article class="inner narrow answer popSheet">
+ ${pageHead('Актуальные вопросы')}
+ <div class="answerMeta"><span>${esc(x.group)}</span><button id="keep" class="chip"></button></div>
+ <p class="metaLine">Н. П. Попков · ${esc(x.label)} · с. ${source.n}</p>
+ <h2>${esc(caption)}</h2>
+ ${body?`<p class="short">${esc(body)}</p>`:''}
+ <div class="popOrig">
+ <a class="secondary" href="#read/${x.source}?section=${x.id}">${I('book',16)} Оригинал · с. ${source.n}</a>
+ ${x.id==='pop-exam-15'?'<a class="secondary" href="#read/pop128">Продолжение · с. 128</a>':''}
+ ${data?`<a class="secondary" href="#read/pop${data}">Исходные данные · с. ${data}</a>`:''}</div>
+ ${rle.length?`<p class="sourceNote">Нумерация РЛЭ в издании 2003 года отличается от РЛЭ 2016 года в библиотеке.</p><div class="popOrig">${rle.map(n=>`<a class="chip" href="#read/rle${n}">РЛЭ · с. ${n}</a>`).join('')}</div>`:''}
+ <h3 class="paperTitle">${example?'Расчёт в конспекте':inSet(x,'calc')?'Материал для решения':'Материал для ответа'}<a class="link" id="openPaper" href="#read/pop${x.links[0]}">В книге ${I('up',15)}</a></h3>
+ <div class="paperTabs">${x.links.map(n=>`<button class="chip" data-sheet="${n}" aria-pressed="false">с. ${n}</button>`).join('')}</div>
+ <a class="paper" href="#read/pop${x.links[0]}" aria-label="Открыть страницу в читалке"></a>
+ <p class="sourceNote">Фрагменты учебного пособия 2003 года. Для полётов используйте действующее РЛЭ.</p>
+ <div class="popTurn">${turn(siblings[i-1],'← Назад')}${turn(siblings[i+1],'Далее →')}</div>
+ <a class="secondary full" href="#questions?set=pop&group=${safe(x.group)}">${esc(x.group)} · ${siblings.length}</a>
+ <a class="link related" href="#book/pop">Опорный конспект ${I('book',16)}</a>
+ ${foot()}</article>`;
+}
+function bindPaper(x){
+ const panel=$('.paper');
+ async function show(n){
+  const entry=byId.get('pop'+n);
+  for(const b of $$('[data-sheet]'))b.setAttribute('aria-pressed',String(b.dataset.sheet===String(n)));
+  $('#openPaper').href=panel.href='#read/'+entry.id;
+  panel.innerHTML='<div class="loading">Открываем страницу…</div>';
+  try{await renderPage(panel,entry)}
+  catch{if(panel.isConnected&&panel.hash==='#read/'+entry.id)panel.innerHTML='<p>Открыть оригинал в читалке</p>'}
+ }
+ for(const b of $$('[data-sheet]'))b.onclick=()=>show(Number(b.dataset.sheet));
+ show(x.links[0]);
+}
+
 function questionView(x){
  const fig=figs.find(f=>f.key===x.figure),g=guides.find(g=>g.key===x.topic);
- const more=questions.filter(q=>q!==x&&(q.group===x.group||q.topic===x.topic)).slice(0,2);
+ const more=questions.filter(q=>!q.kind&&q!==x&&(q.group===x.group||q.topic===x.topic)).slice(0,2);
  document.title=x.title+' · Л-39';
- main.innerHTML=`<article class="inner narrow answer">
+ main.innerHTML=x.kind?popCard(x):`<article class="inner narrow answer">
  ${pageHead('Актуальные вопросы')}
  <div class="answerMeta"><span>${esc(x.group)}</span><button id="keep" class="chip"></button></div>
  <h2>${esc(x.title)}</h2>
@@ -208,6 +269,7 @@ function questionView(x){
  ${g?`<a class="link related" href="#topic/${g.key}">Тема «${esc(g.title)}» ${I('arrow',17)}</a>`:''}
  ${more.length?`<h3>По этой теме</h3><div class="studyRows">${more.map(q=>`<a href="#questions/${q.id}"><span>${esc(q.title)}</span>${I('right',16)}</a>`).join('')}</div>`:''}
  <a class="secondary full" href="#questions">Все вопросы ${I('list',17)}</a>${foot()}</article>`;
+ if(x.kind)bindPaper(x);
  const button=$('#keep');
  function redraw(){
   button.setAttribute('aria-pressed',String(repeat.has(x.id)));
@@ -238,8 +300,8 @@ function home(){
   <form class="searchbar" id="homeform" role="search">${I('search',23)}<input type="search" id="hero-input" name="q" placeholder="Поиск по всем книгам" aria-label="Поиск по всем книгам" autocomplete="off" enterkeyhint="search"><kbd>/</kbd><button aria-label="Найти">${I('arrow',23)}</button></form>
   <div class="chips quick">${chipLinks(variants)}</div></div></section>
   <div class="wrap content">${studyCards()}${recentPage()}
-    <section><div class="sectionhead"><h2>Библиотека</h2><span>5 книг <i></i>${Object.values(books).reduce((sum,b)=>sum+b.count,0).toLocaleString('ru-RU')} стр. PDF</span></div>
-    <div class="shelf">${['rle','pad','air','ao','av'].map(bookCard).join('')}</div></section>
+    <section><div class="sectionhead"><h2>Библиотека</h2><span>6 книг <i></i>${Object.values(books).reduce((sum,b)=>sum+b.count,0).toLocaleString('ru-RU')} стр. PDF</span></div>
+    <div class="shelf">${['rle','pad','pop','air','ao','av'].map(bookCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Ключевые темы</h2><a href="#topics">Все темы ${I('arrow',17)}</a></div>
     <div class="topicgrid">${guides.slice(0,6).map(topicCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Иллюстрации</h2><a href="#gallery">Все ${figs.length} ${I('arrow',17)}</a></div>
@@ -403,7 +465,7 @@ function bookView(b){
  <div>${tag(b)} <span class="sub">${book.count} стр. PDF</span><h2>${book.title}</h2>
  <div class="actions"><a href="#read/${last||b+book.pages[0][0]}" class="primary">${I('book',18)} ${last?'Продолжить':'Читать'}</a>
  <a class="secondary" href="#search?b=${b}">${I('search',18)} Поиск</a>${pdfButton(b)}</div></div></div>
- <a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>
+ ${b==='pop'?`<div class="popLinks"><a href="#questions?set=pop" class="secondary">Вопросы и задания ${I('arrow',16)}</a><a href="#questions?set=calc" class="secondary">Расчёты ${I('arrow',16)}</a></div>`:`<a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>`}
  <div class="note">${book.note}</div><div class="sectionhead"><h2>Оглавление</h2><button class="secondary" data-action="jump">К странице ${I('up',16)}</button></div>
  <div class="toc">${groups.map((c,i)=>`<details ${i===0?'open':''}><summary><span>${c.t}</span><small>${c.n}</small>${I('down',17)}</summary>
  ${c.links.map(x=>`<a href="#read/${b+x.n}${x.section?'?section='+x.section:''}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
@@ -421,7 +483,7 @@ function info(){
  <p>Личная учебная библиотека Л-39. Поиск выполняется на устройстве. Закладки и история остаются в этом браузере.</p>
  ${Object.keys(books).map(b=>`<a class="booklink" href="#book/${b}">${tag(b)} <span>${books[b].title}</span>${I('right',16)}</a>`).join('')}
  <p>Нумерация в читалке соответствует печатным страницам. Номер листа PDF показан отдельно. Один лист может содержать две страницы.</p>
- <p>В РЛЭ использован текст документа. Остальные книги распознаны по сканам. Поиск может пропустить слова или неверно прочитать обозначения и цифры. Сверяйте фрагменты с изображением страницы.</p>
+ <p>В РЛЭ и конспекте Попкова использован текст PDF. Остальные книги распознаны по сканам. Поиск может пропустить слова или неверно прочитать обозначения и цифры. Сверяйте фрагменты с изображением страницы.</p>
  <p class="notice">Для самостоятельного изучения. Для реальных полётов используйте действующую утверждённую документацию для конкретного самолёта.</p>
  <small>Обложка создана с помощью ИИ. Схемы в галерее взяты из книг. Читалка использует PDF.js и шрифт Manrope.</small>`);
 }
@@ -472,7 +534,7 @@ function runQuery(){
    <div class="topicgrid two">${guides.slice(0,4).map(topicCard).join('')}</div>`;return;
  }
  if(!ready){
-  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель пяти книг…</div>';return;
+  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель шести книг…</div>';return;
  }
  if(!$('#options').children.length)searchControls();
  if(worker)worker.postMessage({type:'search',q,id,exact});
@@ -546,13 +608,13 @@ function jump(b,e){
  <p class="note" id="range"></p><button class="primary full">Открыть ${I('arrow',18)}</button></form>`);
  const type=$('#type'),input=$('#number'),hint=$('#range');
  type.onchange=()=>{
-   hint.textContent=type.value==='file'?'Листы 1–'+book.count:'Страницы '+pages[0][0]+'–'+pages.at(-1)[0];
+   hint.textContent=type.value==='file'?'Листы 1–'+book.count:b==='pop'?'Страницы 1–113 и 127–130':'Страницы '+pages[0][0]+'–'+pages.at(-1)[0];
    input.value=type.value==='file'?e?.f||1:e?.n||pages[0][0];input.select()
  };if(e&&expanded&&reading!=='text'&&b==='ao')type.value='file';type.onchange();
  $('#jumpform').onsubmit=evt=>{
   evt.preventDefault();const n=Number(input.value),pdf=type.value==='file';
   let row=pages.find(([z,f,s])=>pdf?f===n:z===n||(s===2&&z+1===n));
-  if(!row){hint.textContent=pdf&&b==='ao'&&n===137?'В исходном PDF лист 137 пуст.':'Этого номера нет в загруженной книге.';return}
+  if(!row){hint.textContent=b==='pop'&&pdf&&n===114?'Лист PDF 114 пуст. Вопросы начинаются с листа 115.':b==='pop'&&!pdf&&n>=114&&n<127?'В этой копии нет страниц 114–126. Вопросы начинаются на с. 127.':pdf&&b==='ao'&&n===137?'В исходном PDF лист 137 пуст.':'Этого номера нет в загруженной книге.';return}
   dialog.close();expanded=pdf&&b==='ao';goto(linkTo(b+row[0],params.get('q')),route==='read');
  };
 }
@@ -611,7 +673,7 @@ async function drawReader(){
   catch{if(box.isConnected)box.innerHTML=`<div class="empty">Не удалось открыть оригинал. Проверьте подключение или офлайн-загрузку.<p><button class="secondary" data-action="retryread">Повторить</button> ${pdfButton(e.b)}</p></div>`}
  }else{
   const s=texts?.[e.id]?.[0],q=caseAt(e)?.title||params.get('q')||'';
-  box.innerHTML=`<div class="transcript"><div class="notice">${e.b==='rle'?'Текст из PDF. Таблицы и формулы смотрите в оригинале.':'Текст по скану. Возможны ошибки распознавания. Формулы, числа и обозначения сверяйте с оригиналом.'}</div>
+  box.innerHTML=`<div class="transcript"><div class="notice">${['rle','pop'].includes(e.b)?'Текст из PDF. Таблицы и формулы смотрите в оригинале.':'Текст по скану. Возможны ошибки распознавания. Формулы, числа и обозначения сверяйте с оригиналом.'}</div>
    ${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
    ${s?s.split('\\n').map(l=>'<p>'+highlight(l,q)+'</p>').join(''):loadError?'Текст недоступен.':texts?'На этом листе нет текста. Перейдите к оригиналу.':'Загружаем текст…'}</div>`;
   const heading=caseAt(e);
@@ -629,7 +691,7 @@ function readerInfo(){
   <p class="notice">Учебная копия. Сверяйте данные с действующей документацией.</p>`);
 }
 function offlineDialog(){
- const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все пять книг, поиск и иллюстрации на этом устройстве. Потребуется около 200 МБ.';
+ const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все шесть книг, поиск и иллюстрации на этом устройстве. Потребуется около 200 МБ.';
  modal(`<div class="modhead"><h2>Чтение без сети</h2>${btn('close','close','Закрыть')}</div>
  <p>${text}</p>
  ${progress!==null?'<progress max="100" value="'+progress+'"></progress><p id="percent">'+progress+'%</p>':offline?'<button class="secondary" data-action="remove">Удалить офлайн-копии книг</button>':'<button class="primary full" data-action="download">'+I('cloud')+' Сохранить для офлайна</button>'}
@@ -641,7 +703,7 @@ async function getOffline(){
  try{
   await downloadAll(p=>{progress=p;updateOffline();if(dialog.open&&dialog.matches('.offlinebox')){$('progress',dialog).value=p;$('#percent').textContent=p+'%'}});
   offline=await offlineState();if(!offline)throw Error('Проверка загрузки не пройдена.');
-  notify('Все пять книг сохранены');
+  notify('Все шесть книг сохранены');
  }catch(e){notify('Не удалось завершить загрузку');if(dialog.open&&dialog.matches('.offlinebox'))modal(`<div class="modhead"><h2>Загрузка прервана</h2>${btn('close','close','Закрыть')}</div><p>${esc(e.message)} Проверьте сеть и свободное место.</p><button class="secondary" data-action="download">Повторить</button>`)}
  finally{progress=null;updateOffline();if(dialog.open&&dialog.matches('.offlinebox'))offlineDialog()}
 }
@@ -696,7 +758,7 @@ async function perform(node){
    try{
     const u=await fileURL(b);
     const n=route==='read'?byId.get(key).f:1;
-    modal(`<div class="modhead"><h2>${books[b].name}</h2>${btn('close','close','Закрыть')}</div><p>Полный исходный файл, ${count(books[b].count)}.</p><div class="actions"><a href="${u}#page=${n}" class="primary" target="_blank" rel="noopener">Открыть PDF ${I('up',17)}</a><a href="${u}" class="secondary" download="L39-${b==='pad'?'Aerodinamika-1985':b}.pdf">Скачать ${I('download',16)}</a></div>`);
+    modal(`<div class="modhead"><h2>${books[b].name}</h2>${btn('close','close','Закрыть')}</div><p>Полный исходный файл, ${count(books[b].count)}.</p><div class="actions"><a href="${u}#page=${n}" class="primary" target="_blank" rel="noopener">Открыть PDF ${I('up',17)}</a><a href="${u}" class="secondary" download="L39-${b==='pad'?'Aerodinamika-1985':b==='pop'?'Popkov-2003':b}.pdf">Скачать ${I('download',16)}</a></div>`);
    }catch{notify('Файл недоступен. Проверьте соединение.')}
    finally{node.disabled=false;node.innerHTML=orig}
    break;

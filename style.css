@@ -498,14 +498,9 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 
 .av{--ink:#f5cd75;--wash:#383122}
 @media(min-width:761px){
- .shelf{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .shelf{grid-template-columns:repeat(3,minmax(0,1fr))}
  .shelf .booktext{padding-inline:clamp(9px,1.3vw,19px)}
  .shelf h3{overflow-wrap:anywhere}
-}
-@media(max-width:760px){
- .shelf .av.bookcard{grid-column:1/-1;flex-direction:row;align-items:center}
- .shelf .av .art{width:45%;height:91px;margin:6px 0}
- .shelf .av .booktext{padding:0;background:none}
 }
 @media(min-width:761px) and (max-width:980px){
  .shelf .booktext>div{gap:4px;font-size:10px;white-space:nowrap}
@@ -533,3 +528,24 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
  .viewer .modhead h2{font-size:17px}
  .viewer .figure-scroll{height:min(49dvh,520px)}
 }
+
+.pop{--ink:#b6adff;--wash:#2c2848}
+@media(min-width:1160px){.shelf{grid-template-columns:repeat(6,minmax(0,1fr))}.shelf .booktext{padding-inline:11px}}
+.popLinks,.popPills,.paperTabs{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}
+.popPills .chip,.paperTabs .chip{min-height:38px;padding:7px 12px}
+.studyRows .popLabel{display:block;color:#a8bde0;font-size:12px;margin-bottom:3px}
+.popSheet .short{white-space:pre-line;overflow-wrap:anywhere;line-height:1.65}
+.popSheet .answerMeta{flex-wrap:wrap}
+.popSheet .metaLine,.popSheet .sourceNote{font-size:13px;color:var(--muted);margin:12px 0}
+.popSheet .metaLine{color:#c6beff;font-weight:700}
+.popSheet .paper{display:block;width:100%;border-radius:11px;overflow:hidden;background:var(--surface);text-align:center}
+.paper canvas{display:block;width:100%;height:auto}
+.paperTabs .chip[aria-pressed=true]{color:#e2daff;background:#352f56;border-color:#7065ac}
+.popSheet .paperTitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.popSheet .paperTitle a{font-size:14px}
+.popTurn{display:flex;justify-content:space-between;gap:12px;margin:24px 0}
+.popTurn a{flex:1}
+.popSheet .popOrig{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.popSheet .popOrig a{font-size:14px}
+.popSheet .sourceNote{line-height:1.65}
+@media(max-width:450px){.popPills .chip{font-size:12px;padding:6px 9px}.popPills{gap:6px}.popSheet .answerMeta{gap:8px}.popSheet .answerMeta .chip{padding:7px 10px}.popSheet .paperTitle{flex-wrap:wrap}}

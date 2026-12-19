@@ -15,15 +15,15 @@ const idx=new Index(list,pages);
 const ids=(query,exact=false)=>idx.search(query,exact).map(h=>h.id);
 const topic='коэффициент подъёмной силы';
 
-test('Учтены все листы, кроме пустого листа АО',()=>{
- assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),1009);
- assert.equal(list.length,1144);
+test('Учтены все листы, кроме пустых листов АО и ОК',()=>{
+ assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),1127);
+ assert.equal(list.length,1261);
  assert.equal(byId.size,list.length);
  assert.deepEqual([...byId.keys()].sort(),Object.keys(pages).sort());
  for(const [b,book] of Object.entries(catalog)){
   const numbers=new Set(book.pages.map(r=>r[1]));
   const missing=Array.from({length:book.count},(_,i)=>i+1).filter(n=>!numbers.has(n));
-  assert.deepEqual(missing,({ao:[137]})[b]||[]);
+  assert.deepEqual(missing,({ao:[137],pop:[114]})[b]||[]);
   for(const [n] of book.toc)assert.ok(byId.has(b+n),'Оглавление '+b+n);
   for(const [n,f,side] of book.pages){
    assert.ok(f>0&&f<=book.count&&[0,1,2].includes(side));
@@ -104,6 +104,7 @@ test('Запросы по обозначениям, системам и слов
 });
 test('Файлы PDF совпадают с оригиналами после объединения частей',()=>{
  const expected={
+  pop:'6e5538956b48f212187c8bf6a5a2c3b65ebbfea6dbe961d7ad162bc20d877b2c',
   ao:'f7a57e7a5014ec03d5d99f773d835fb0dcf2a784e531bbd3c3c4eab90b179553',
   pad:'4042085ea89b6805463a84a7f87fd8f19edf9a23f3acca8ccd1b7e76763533fe',
   rle:'678e279259bea133b30d69c4368bac1f689bcb0d752a0714e8cea6a5dd38261f',
@@ -139,4 +140,17 @@ test('ПАД 1985 — все страницы, введение и прилож�
  for(let i=1;i<=4;i++)assert.equal(figures.find(f=>f.key==='pad-s'+i).id,'pad'+(237+i));
  const {files}=JSON.parse(read('files.json'));
  for(const codec of ['openjpeg','jbig2'])assert.ok(files.includes('lib/'+codec+'.wasm'));
+});
+
+test('Опорный конспект — нумерация, текст и поиск',()=>{
+ assert.equal(catalog.pop.count,118);
+ assert.equal(catalog.pop.pages.length,117);
+ assert.deepEqual(catalog.pop.pages.slice(-5),[[113,113,0],[127,115,0],[128,116,0],[129,117,0],[130,118,0]]);
+ assert.ok(ids('Типовые задачи',true).includes('pop130'));
+ assert.ok(ids('Дополнительные вопросы',true).includes('pop129'));
+ assert.ok(ids('Индивидуальное задание',true).includes('pop35'));
+ for(const [n] of catalog.pop.pages){
+  const t=pages['pop'+n][0];
+  assert.ok(t.length>30&&!/[\uE000-\uF8FF]/u.test(t),String(n));
+ }
 });

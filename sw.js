@@ -1,12 +1,12 @@
 // Меняйте REVISION при каждом обновлении и запускайте python3 tests/files.py.
-const REVISION='r5';
+const REVISION='r6';
 const scope=self.registration.scope;
 const prefix='albatros:'+scope+':';
 const name=prefix+REVISION;
 // Переносим сохранённые файлы из прежней версии, кроме заменённых PDF.
 async function install(){
  const keys=await caches.keys();
- const previous=['r4','r3','r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
+ const previous=['r5','r4','r3','r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
  if(previous){
   const old=await caches.open(previous);
   const url=f=>new URL(f,scope).href;
@@ -15,7 +15,7 @@ async function install(){
    const {revision,files}=await manifest.clone().json();
    if(revision!==REVISION)throw Error('Опись обновления пока недоступна');
    const next=await caches.open(name);
-   const hasPDF=!!await old.match(url('books/pad.pdf'));
+   const hasPDF=!!(await old.match(url('books/pad.part00')) || await old.match(url('books/pad.pdf')));
    // Загружаем изменённые материалы до активации. Если пользователь
    // удалил PDF, оставляем только каталог, текст и иллюстрации.
    await Promise.all(Array.from({length:4},async()=>{
@@ -23,9 +23,10 @@ async function install(){
      const file=files.shift();
      const pdf=file.startsWith('books/');
      if(pdf&&!hasPDF)continue;
-     const reusable=(pdf&&!file.startsWith('books/pad'))||
+     const reusable=(pdf&&(!file.startsWith('books/pad')||previous===prefix+'r5'))||
       (file.startsWith('lib/')&&!file.endsWith('.wasm'))||
-      /^assets\/atlas\/(?!pad)/.test(file);
+      /^assets\/atlas\/(?!pad)/.test(file)||
+      (previous===prefix+'r5'&&file.startsWith('assets/atlas/pad'));
      let response=reusable?await old.match(url(file)):null;
      if(!response)response=file==='files.json'?manifest:await fetch(url(file),{cache:'reload'});
      if(!response.ok||response.status===206)throw Error('Ошибка обновления '+file);
@@ -39,7 +40,7 @@ async function install(){
 self.addEventListener('install',event=>event.waitUntil(install()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim();
- for(const k of await caches.keys())if(['r1','r2','r3','r4'].some(v=>k===prefix+v))await caches.delete(k);
+ for(const k of await caches.keys())if(['r1','r2','r3','r4','r5'].some(v=>k===prefix+v))await caches.delete(k);
 })()));
 self.addEventListener('fetch',event=>{
  const req=event.request,u=new URL(req.url);
