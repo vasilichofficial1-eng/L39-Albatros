@@ -1,3 +1,4 @@
+import {trainingCards,trainingSources} from './training.js';
 import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
 import {guides} from './guides.js';
@@ -55,7 +56,7 @@ function savePos(){history.replaceState({...history.state,y:scrollY},'')}
 function back(){
  if(history.state?.inside)return history.back();
  if(route==='read'){const e=byId.get(key),x=caseAt(e);return goto(x?(e.b==='pop'?'#questions/'+x.id:'#cases'):'#book/'+e.b,true)}
- goto(route==='questions'&&key?'#questions':'#home',true);
+ goto(route==='questions'&&key?'#questions':route==='training'&&key?'#training':'#home',true);
 }
 function setURL(hash){history.replaceState({...history.state},'',hash)}
 function pageHead(title,hint=''){
@@ -63,7 +64,7 @@ function pageHead(title,hint=''){
 }
 function makeNav(mobile){
  const tabs=mobile?[nav[0],['search','search','Поиск'],...nav.slice(1)]:nav;
- return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&['topic','cases','questions'].includes(route)||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
+ return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&['topic','cases','questions','training'].includes(route)||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
 }
 function header(){
  $('#head').innerHTML=`<div class="wrap head-inner"><a class="brand" href="#home" aria-label="Л-39, главная">${logo}<strong>Л-39</strong></a>
@@ -94,8 +95,8 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.5</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
-const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы'};
+const foot=()=>`<footer><span>Л-39 · Версия 1.6</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
 const caseURL=c=>'#read/'+c.source+'?section='+c.id;
@@ -104,10 +105,57 @@ function studyCards(){
  return `<nav class="studyCards" aria-label="Учебные разделы">
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
+  <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>12 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>
   <a href="#questions"><span>${icon('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.1')}</span>
   <div><strong>Актуальные вопросы</strong><small>${many(questions.length,'карточка','карточки','карточек')}</small></div>${I('right',18)}</a>
  </nav>`;
 }
+function trainingView(){
+ const cards=trainingCards(),card=cards.find(c=>String(c.number)===key);
+ if(!card){
+  const tile=c=>`<a class="trainTile" href="#training/${c.number}"><strong>Карточка №${c.number}</strong><span>${c.failures.length?c.failures.length+' отказов · ':''}${c.theory.length} теоретических вопроса${c.navigation?' · 1 тренаж':''}</span>${I('right',18)}</a>`;
+  main.innerHTML=`<div class="inner narrow study training">${pageHead('Карточки тренажа','12 комплексных карточек и 3 дополнительные по теории')}
+  <div class="trainGrid">${cards.slice(0,12).map(tile).join('')}</div>
+  <h2>Дополнительная теория</h2><div class="trainGrid">${cards.slice(12).map(tile).join('')}</div>${foot()}</div>`;
+  return;
+ }
+ const sections=[];
+ if(card.failures.length)sections.push(['Отказы и особые случаи',card.failures.map(([title,...refs])=>({title,refs,body:'Учебный материал из РЛЭ и указанных разделов. Для действий в полёте используйте действующую документацию конкретного борта.'}))]);
+ sections.push(['Теория',card.theory.map(([title,body,...refs])=>({title,body,refs}))]);
+ if(card.navigation){const [title,za,body,...refs]=card.navigation;sections.push(['Штурманский тренаж',[{title,body,refs,za}]]);}
+ const topics=[];
+ const groupHTML=sections.map(([title,items])=>`<section class="trainSection"><h2>${esc(title)} <small>${items.length}</small></h2>${items.map(item=>{
+   const id=topics.push(item)-1;
+   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"><p>${esc(item.body)}</p>${item.za?`<p class="note">ЗА по карточке: ${esc(item.za)}</p>`:''}<div class="trainSources"></div></div></details>`
+ }).join('')}</section>`).join('');
+ main.innerHTML=`<article class="inner narrow training">${pageHead('Карточка №'+card.number,'Карточки тренажа')}
+ <a class="secondary" href="#training">${I('list',17)} Все карточки</a>${groupHTML}
+ <div class="trainNav">${card.number>1?`<a class="secondary" href="#training/${card.number-1}">${I('back',17)} №${card.number-1}</a>`:''}
+ ${card.number<cards.length?`<a class="secondary" href="#training/${card.number+1}">№${card.number+1} ${I('arrow',17)}</a>`:''}</div>${foot()}</article>`;
+ const load=()=>$$('[data-training-topic][open]').forEach(x=>{if(x.refreshTraining)x.refreshTraining()});
+ for(const node of $$('[data-training-topic]')){
+  const item=topics[Number(node.dataset.trainingTopic)],selected=trainingSources(item.refs,cases,byId),box=$('.trainSources',node);
+  node.refreshTraining=()=>{
+   if(!node.open)return;
+   if(!selected.length){box.innerHTML='<p class="note">В библиотеке нет специального источника по этой теме. Для полной подготовки нужно соответствующее учебное пособие.</p>';return;}
+   if(!box.querySelector('select')){
+    box.innerHTML=`<label class="trainLabel">Материал · ${selected.length} стр.<select aria-label="Страница источника">${selected.map((r,i)=>`<option value="${i}">${esc(bname(byId.get(r.id)))}${r.label?' — '+esc(r.label):''}</option>`).join('')}</select></label><div class="trainSourceText"></div>`;
+    $('select',box).onchange=node.refreshTraining;
+   }
+   const i=Number($('select',box).value),r=selected[i],e=byId.get(r.id);
+   const original=r.section?'#read/'+r.id+'?section='+r.section:'#read/'+r.id;
+   const sourceText=texts?.[r.id]?.[0];
+   $('.trainSourceText',box).innerHTML=`<div class="trainReadBar"><a class="secondary" href="${original}">${I('book',17)} Оригинал · с. ${e.n}</a>${i>0?'<button type="button" class="secondary" data-training-page="-1">←</button>':''}${i+1<selected.length?'<button type="button" class="secondary" data-training-page="1">→</button>':''}</div>
+   <p class="note">Текст страницы из источника. Формулы, таблицы и распознанные обозначения сверяйте с оригиналом.</p>
+   ${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
+   <div class="trainText">${sourceText?esc(sourceText.replace(/\\n/g,'\n')):loadError?'Текст недоступен. Откройте оригинал.':texts?'На странице нет текстового слоя. Откройте оригинал.':'Загружаем текст…'}</div>`;
+   for(const b of $$('[data-training-page]',box))b.onclick=()=>{$('select',box).value=i+Number(b.dataset.trainingPage);node.refreshTraining()};
+  };
+  node.addEventListener('toggle',node.refreshTraining);
+ }
+ if(texts)load();
+}
+
 const studyIndex=new Map([...cases,...questions].map(x=>{
  const words=[x.title,x.group,x.aliases,x.short,x.detail,x.page,x.body,x.label,x.source?.slice(3)].filter(Boolean).join(' ');
  // Для коротких запросов и сокращений сохраняем также исходные формы слов.
@@ -582,6 +630,7 @@ function snippets(snips){
 async function loadTexts(){
  try{
   texts=await json('pages');
+  if(route==='training')$$('[data-training-topic][open]').forEach(n=>n.refreshTraining?.());
   if(route==='read'&&reading==='text')drawReader();
   try{
    worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
@@ -717,7 +766,7 @@ function render(){
  document.title=(Object.hasOwn(studyNames,route)?studyNames[route]:route==='read'?(caseAt(byId.get(key))?.title||byId.get(key).title):route==='book'?books[key].name:route==='topic'?guides.find(g=>g.key===key).title:nav.find(n=>n[0]===route)?.[2]||'Справочник')+' · Л-39 Альбатрос';
  if(route!=='search')pendingRestore=0;
  if(route!=='read'||caseAt(byId.get(key))){angle=0;zoom=1;expanded=false;reading='page'}
- const handlers={home,cases:studyList,questions:studyList,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
+ const handlers={home,cases:studyList,questions:studyList,training:trainingView,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
  if(Object.hasOwn(handlers,route))handlers[route]();else home();
  window.scrollTo(0,backPos);
  if(route==='search'&&phrase&&backPos)pendingRestore=backPos;

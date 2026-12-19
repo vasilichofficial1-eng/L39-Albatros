@@ -549,3 +549,26 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 .popSheet .popOrig a{font-size:14px}
 .popSheet .sourceNote{line-height:1.65}
 @media(max-width:450px){.popPills .chip{font-size:12px;padding:6px 9px}.popPills{gap:6px}.popSheet .answerMeta{gap:8px}.popSheet .answerMeta .chip{padding:7px 10px}.popSheet .paperTitle{flex-wrap:wrap}}
+
+/* Карточки тренажа */
+@media(min-width:850px){.studyCards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.studyCards>a[href="#training"]{--tone:#e6be76;--tint:#343023}
+.trainGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0 30px}
+.trainTile{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px;padding:16px;border:1px solid var(--border,#344252);border-radius:14px;background:var(--surface);color:var(--text);text-decoration:none}
+.trainTile strong{font-size:17px}
+.trainTile span{grid-row:2;color:var(--muted,#a9b5c5);font-size:13px;line-height:1.45}
+.trainTile svg{grid-column:2;grid-row:1/3}
+.trainSection{margin-top:26px}
+.trainSection h2 small{color:var(--muted,#a9b5c5);font-size:.75em}
+.trainTopic{border:1px solid var(--border,#344252);border-radius:13px;background:var(--surface);margin:8px 0;overflow:hidden}
+.trainTopic summary{list-style:none;padding:15px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:600;line-height:1.4}
+.trainTopic summary::-webkit-details-marker{display:none}
+.trainTopic summary svg{flex-shrink:0}
+.trainTopic[open] summary svg{transform:rotate(180deg)}
+.trainBody{padding:0 15px 15px}
+.trainLabel{display:grid;gap:7px;margin:15px 0 10px;font-size:13px}
+.trainLabel select{max-width:100%;width:100%;min-width:0}
+.trainReadBar,.trainNav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
+.trainNav{justify-content:space-between}
+.trainText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:15px}
+@media(max-width:550px){.trainGrid{grid-template-columns:1fr}.trainTile{padding:14px}.trainText{font-size:14px}.trainTopic summary{padding:13px}}
