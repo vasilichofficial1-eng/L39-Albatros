@@ -540,7 +540,6 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 .popSheet .metaLine{color:#c6beff;font-weight:700}
 .popSheet .paper{display:block;width:100%;border-radius:11px;overflow:hidden;background:var(--surface);text-align:center}
 .paper canvas{display:block;width:100%;height:auto}
-.paperTabs .chip[aria-pressed=true]{color:#e2daff;background:#352f56;border-color:#7065ac}
 .popSheet .paperTitle{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .popSheet .paperTitle a{font-size:14px}
 .popTurn{display:flex;justify-content:space-between;gap:12px;margin:24px 0}
@@ -566,9 +565,27 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 .trainTopic summary svg{flex-shrink:0}
 .trainTopic[open] summary svg{transform:rotate(180deg)}
 .trainBody{padding:0 15px 15px}
-.trainLabel{display:grid;gap:7px;margin:15px 0 10px;font-size:13px}
-.trainLabel select{max-width:100%;width:100%;min-width:0}
 .trainReadBar,.trainNav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:15px 0}
 .trainNav{justify-content:space-between}
 .trainText{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:15px}
 @media(max-width:550px){.trainGrid{grid-template-columns:1fr}.trainTile{padding:14px}.trainText{font-size:14px}.trainTopic summary{padding:13px}}
+
+/* Фрагменты книг и учебные расчёты */
+.trainBody{overflow-wrap:anywhere;line-height:1.6}
+.trainBody .sourceNote{font-size:13px;line-height:1.55;margin:14px 0 2px;color:var(--muted)}
+.trainBody .sourceNote a{text-underline-offset:3px}
+.trainText p{margin:0 0 .85em}
+.trainMath,.trainExample{padding:14px 16px;border-radius:12px;background:var(--raised);margin:14px 0}
+.trainMath{white-space:pre-line;font-size:17px;font-weight:700;line-height:1.65;font-variant-numeric:tabular-nums}
+.trainExample strong,.trainExtra>summary{color:var(--accent)}
+.trainExample p{margin:5px 0 0}
+.trainExtra{margin:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.trainExtra>summary{padding:13px 0}
+.trainTopic .trainExtra:not([open])>summary svg{transform:none}
+.trainBody .trainReadBar a{white-space:normal;line-height:1.4;text-align:left;min-height:40px;height:auto}
+.trainBody .trainReadBar{margin:16px 0 8px}
+.trainBody .figgrid{margin:16px 0}
+.paperPart{display:block;margin:10px 0 15px;text-decoration:none}
+.paperLabel{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin:6px 0}
+.paperPart .paper{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;border-radius:6px}
+.paper:empty:after{content:"Открываем фрагмент…";font-size:12px;color:var(--muted)}

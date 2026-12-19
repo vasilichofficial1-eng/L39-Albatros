@@ -30,7 +30,7 @@ async function documentFor(b){
  try{return await request}catch(e){if(pending===request)pending=null;throw e}
 }
 export function stopRender(){version++;if(task)task.cancel();task=null}
-export async function renderPage(box,entry,spread=false,rotation=0){
+export async function renderPage(box,entry,spread=false,rotation=0,clip=null){
  stopRender();
  const seq=version;
  const doc=await documentFor(entry.b);
@@ -39,6 +39,7 @@ export async function renderPage(box,entry,spread=false,rotation=0){
  if(seq!==version||!box.isConnected)return;
  const natural=page.getViewport({scale:1});
  let x=0,y=0,w=natural.width,h=natural.height;
+ if(clip&&entry.b==='pop'){y=clip.top;h=clip.bottom-clip.top}
  if(entry.b==='ao'&&!spread){
   x=entry.side?455:24;y=24;w=entry.side?370:362;h=548;
  }

@@ -32,3 +32,83 @@ test('Каждая ссылка на источник существует, ме
  assert.equal(trainingSources(['150-68','150-439'],cases,byId).filter(x=>x.section).length,2);
 });
 test('Модуль включён в офлайн-поставку',()=>assert.ok(read('files.json').files.includes('training.js')));
+
+import {rleSection,passages,drills,illustrations,theoryReading} from '../training.js';
+import {questionSections,fragments} from '../sections.js';
+import {popkov} from '../popkov.js';
+import {fold} from '../search.js';
+const pages=read('data/pages.json');
+const passage=(number,i)=>passages(number,failureTopics[number-1][i-1].slice(1),cases,pages).map(x=>x.text).join('\n');
+
+test('66 заголовков РЛЭ разбивают главу без пропусков, повторов и соседних заголовков',()=>{
+ const rows=cases.map(c=>rleSection(c.id,cases,pages).map(x=>x.text).join('\n'));
+ for(const [i,c] of cases.entries()){
+  assert.ok(fold(rows[i]).startsWith(fold(c.title)),c.title);
+  if(i+1<cases.length)assert.ok(!fold(rows[i]).endsWith(fold(cases[i+1].title)));
+ }
+ const whole=Array.from({length:36},(_,i)=>pages['rle'+(149+i)][0]).join('\n');
+ const compact=s=>s.replace(/\s/g,'');
+ assert.equal(compact(rows.join('\n')),compact(whole.slice(whole.indexOf('ОТКАЗ ДВИГАТЕЛЯ НА ВЗЛЕТЕ'))));
+});
+test('В 78 вопросах об отказах есть фрагменты. Четыре варианта запуска разделены',()=>{
+ let count=0;
+ for(const {number,failures} of trainingCards())for(const [i,t] of failures.entries()){
+  assert.ok(passage(number,i+1).length>55,t[0]);count++;
+ }
+ assert.equal(count,78);
+ for(const n of [3,4,5,6]){
+  const body=passage(n,1);
+  assert.deepEqual([...body.matchAll(/^63[0-9]\./gm)].map(m=>Number(m[0])),[630,631,629+n]);
+  assert.match(body,/ПРЕДУПРЕЖДЕНИЯ/);
+  assert.doesNotMatch(body,/КОЛЕБАНИЯ ОБОРОТОВ/);
+ }
+});
+test('Ни верх предыдущей темы, ни начало следующей не выведены',()=>{
+ assert.doesNotMatch(passage(1,1),/^(?:САМОВЫКЛЮЧЕНИЕ ДВИГАТЕЛЯ В ПОЛЕТЕ|Глава VIII)/m);
+ assert.match(passage(1,6),/^298\./);
+ assert.doesNotMatch(passage(1,6),/297\.|300\.|Штопор самолета/);
+ assert.doesNotMatch(passage(2,5),/305\.|308\.|Ошибки при выполнении/);
+ assert.match(passage(3,6),/317\./);
+ assert.doesNotMatch(passage(3,6),/316\.|319\./);
+ assert.match(passage(8,6),/несрабатывания системы управления катапультированием/);
+ for(const n of [10,12]){
+  const x=passage(n,5);
+  assert.deepEqual([...x.matchAll(/^\d{3}\./gm)].map(m=>Number(m[0])),[693,694,695,696,699,700]);
+ }
+ const osp=passages(9,['rle92'],cases,pages)[0].text;
+ assert.match(osp,/419\./);assert.doesNotMatch(osp,/420\./);
+ assert.match(passages(12,['rle92'],cases,pages)[0].text,/421\./);
+});
+test('Теоретические пояснения, целевые рисунки и 12 штурманских примеров',()=>{
+ for(const [title,body] of theoryTopics.flat())assert.ok(body.length>160&&!/требуется штурманское|не предоставлено/i.test(body),title);
+ const figures=read('data/figures.json');
+ for(const names of Object.values(illustrations))for(const key of names.split(' '))assert.ok(figures.some(fig=>fig.key===key),key);
+ for(const spec of Object.values(theoryReading))assert.ok(fragments(spec).length);
+ assert.equal(drills.length,12);
+ for(const [pages,formula,units,example] of drills){
+  assert.ok(pages&&formula.length>5&&units.length>20&&example.length>50&&/\d/.test(example));
+ }
+ assert.ok(drills[3][3].includes(String(Math.round(100**2/9.81))));
+ assert.ok(drills[4][3].includes(String(Math.round(Math.PI*100/9.81/2))));
+ assert.ok(drills[5][3].includes(String(Math.round(85-(Math.atan(.1)+Math.atan(.05))*180/Math.PI))));
+ assert.ok(drills[9][3].includes((Math.asin(.1)*180/Math.PI).toFixed(2).replace('.',',')));
+});
+test('Все карточки конспекта имеют размеченные фрагменты. Заголовок соседней темы исключён',()=>{
+ assert.ok(read('files.json').files.includes('sections.js'));
+ for(const q of popkov){
+  const clips=questionSections(q.id);
+  assert.ok(clips.length,q.id);
+  for(const {n,top,bottom} of clips){
+   assert.ok(byId.has('pop'+n)&&top>=30&&top<bottom&&bottom<570,q.id);
+   assert.ok(![21,22,34,35,36,37,38,61,62,63,97,98,99].includes(n),q.id);
+  }
+ }
+ const expected=[{n:13,top:91,bottom:563},{n:14,top:36,bottom:168}];
+ for(const kind of ['exam','example']){
+  assert.deepEqual(questionSections('pop-'+kind+'-5'),expected);
+  assert.equal(questionSections('pop-'+kind+'-6')[0].top,expected[1].bottom);
+ }
+ assert.equal(fragments('cy').at(-1).bottom,fragments('cx')[0].top);
+ assert.equal(fragments('polar').at(-1).bottom,fragments('quality')[0].top);
+ assert.equal(fragments('recover').at(-1).bottom,246);
+});

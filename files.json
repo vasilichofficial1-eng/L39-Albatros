@@ -1,5 +1,5 @@
 {
-  "revision": "r7",
+  "revision": "r8",
   "files": [
     "app.js",
     "art.js",
@@ -159,6 +159,7 @@
     "pdf.js",
     "popkov.js",
     "search.js",
+    "sections.js",
     "study.js",
     "style.css",
     "training.js",

@@ -31,6 +31,21 @@ with sync_playwright() as p:
         page.goto(url+'#training/15')
         assert page.locator('.trainSection').count()==1
         assert page.locator('.trainTopic').count()==4
+        for card in range(1,13):
+            page.goto(url+f'#training/{card}')
+            block=page.locator('.trainSection').nth(2)
+            block.locator('summary').first.click()
+            block.locator('.trainMath').wait_for()
+            assert 'Пример расчёта' in block.inner_text()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        for category in ('exam','example'):
+            page.goto(url+'#questions/pop-'+category+'-5')
+            page.wait_for_function("document.querySelectorAll('.paperPart canvas').length===2")
+            boxes=page.locator('.paperPart canvas')
+            assert boxes.count()==2
+            assert boxes.nth(0).evaluate('(el)=>Math.abs(el.height/el.width-472/419.6)<.005')
+            assert boxes.nth(1).evaluate('(el)=>Math.abs(el.height/el.width-132/419.6)<.005')
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
         assert not errors,errors
         page.close()
     browser.close()

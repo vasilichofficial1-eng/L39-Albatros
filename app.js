@@ -1,4 +1,5 @@
-import {trainingCards,trainingSources} from './training.js';
+import {questionSections,fragments,zhukAnswer} from './sections.js';
+import {trainingCards,trainingSources,passages,drills,navReading,illustrations,theoryReading} from './training.js';
 import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
 import {guides} from './guides.js';
@@ -95,7 +96,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.6</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.7</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -110,6 +111,46 @@ function studyCards(){
   <div><strong>Актуальные вопросы</strong><small>${many(questions.length,'карточка','карточки','карточек')}</small></div>${I('right',18)}</a>
  </nav>`;
 }
+const navBook=encodeURI('http://akvictoria.by/wp-content/uploads/2019/01/Черный-М.А.-Кораблин-В.И.-Самолетовождение.pdf');
+function navigationSource(pages){
+ if(!pages)return '';
+ if(pages==='-')return '<p class="sourceNote">Дополнение по определению плотности. Отдельного примера перевода топлива в книге не найдено.</p>';
+ const sun=pages==='41, 324';
+ return `<p class="sourceNote"><a href="${navBook}#page=${parseInt(pages,10)}" target="_blank" rel="noopener noreferrer">М. А. Чёрный, В. И. Кораблин. «Самолётовождение», 1973 · с. ${esc(pages)} ↗</a>${sun?' · Углы и астрономические таблицы. Формула азимута приведена дополнительно по <a href="https://aa.usno.navy.mil/faq/alt_az" target="_blank" rel="noopener noreferrer">USNO ↗</a>.':''}</p>`;
+}
+function originalLinks(refs){
+ const sources=trainingSources(refs,cases,byId);
+ if(!sources.length)return '';
+ return `<div class="trainReadBar">${sources.map(r=>{
+  const e=byId.get(r.id);
+  return `<a class="secondary" href="#read/${e.id}${r.section?'?section='+r.section:''}">${I('book',16)} ${esc(books[e.b].short)} · с. ${e.n}${r.range?'–'+r.range:''}</a>`;
+ }).join('')}</div>`;
+}
+function passageHTML(number,refs){
+ if(!texts&&!loadError)return '<p class="note">Загружаем текст РЛЭ…</p>';
+ try{
+  const chunks=passages(number,refs,cases,texts);
+  return chunks.map(({n,text,section})=>`<div class="trainReadBar"><a class="secondary" href="#read/rle${n}${section?'?section='+section:''}">${I('book',16)} РЛЭ · с. ${n}</a></div><div class="trainText">${esc(text)}</div>`).join('');
+ }catch{return '<p class="note">Фрагмент РЛЭ недоступен. Перейдите к оригиналу.</p>'+originalLinks(refs)}
+}
+function trainingAnswer(item,number){
+ const {id,body,refs,za,manual,drill}=item;
+ const figures=(illustrations[id]||'').split(' ').map(k=>figs.find(f=>f.key===k)).filter(Boolean);
+ const src=drill?drills[drill-1][0]:item.pages;
+ let html=za?`<p class="note">ЗА по карточке · ${esc(za)}</p>`:'';
+ if(number===8&&refs[0]==='165-150')html+='<p class="sourceNote">Пункт 665 РЛЭ объединяет разрушение остекления и срыв откидной части фонаря.</p>';
+ if(id?.endsWith('.4'))html+='<p class="sourceNote">Пояснение для самоподготовки. Порядок занятия определяет утверждённая программа.</p>';
+ if(body)html+=`<div class="trainText">${body.split('\n').map(s=>`<p>${esc(s)}</p>`).join('')}</div>`;
+ if(drill){
+  const [,formula,units,example]=drills[drill-1];
+  html+=`<div class="trainMath">${esc(formula)}</div><p>${esc(units)}</p><div class="trainExample"><strong>Пример расчёта</strong><p>${esc(example)}</p></div>`;
+ }
+ if(manual)html+=`<div class="trainSources">${passageHTML(number,refs)}</div>`;
+ if(figures.length)html+=`<div class="figgrid two">${figures.map(figCard).join('')}</div>`;
+ if(theoryReading[id])html+=`<details class="trainExtra"><summary>Фрагмент конспекта Попкова ${I('down',17)}</summary>${paperHTML(fragments(theoryReading[id]))}</details>`;
+ if(id==='8.1'||id==='9.1')html+='<a class="link related" href="#questions/pop-exam-5">Кривые Жуковского · график и формулы →</a>';
+ return html+navigationSource(src)+(manual?'':originalLinks(refs));
+}
 function trainingView(){
  const cards=trainingCards(),card=cards.find(c=>String(c.number)===key);
  if(!card){
@@ -119,41 +160,48 @@ function trainingView(){
   <h2>Дополнительная теория</h2><div class="trainGrid">${cards.slice(12).map(tile).join('')}</div>${foot()}</div>`;
   return;
  }
- const sections=[];
- if(card.failures.length)sections.push(['Отказы и особые случаи',card.failures.map(([title,...refs])=>({title,refs,body:'Учебный материал из РЛЭ и указанных разделов. Для действий в полёте используйте действующую документацию конкретного борта.'}))]);
- sections.push(['Теория',card.theory.map(([title,body,...refs])=>({title,body,refs}))]);
- if(card.navigation){const [title,za,body,...refs]=card.navigation;sections.push(['Штурманский тренаж',[{title,body,refs,za}]]);}
+ const n=card.number,sections=[];
+ if(card.failures.length)sections.push(['Отказы и особые случаи',card.failures.map(([title,...refs])=>({title,refs,manual:true}))]);
+ sections.push(['Теория',card.theory.map(([title,body,...refs],i)=>{
+  const id=n+'.'+(i+1),manual=['9.2','10.2','12.2'].includes(id);
+  const pages=i===1?navReading[n-1]:i===3?({13:'110–115',14:'115–122',15:'123–124'})[n]:null;
+  return {id,title,body,refs,manual,pages,drill:id==='1.2'?8:id==='13.2'?12:null};
+ })]);
+ if(card.navigation){
+  const [title,za,body,...refs]=card.navigation;
+  sections.push(['Штурманский тренаж',[{title,body,refs,za,drill:n}]]);
+ }
  const topics=[];
  const groupHTML=sections.map(([title,items])=>`<section class="trainSection"><h2>${esc(title)} <small>${items.length}</small></h2>${items.map(item=>{
    const id=topics.push(item)-1;
-   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"><p>${esc(item.body)}</p>${item.za?`<p class="note">ЗА по карточке: ${esc(item.za)}</p>`:''}<div class="trainSources"></div></div></details>`
+   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"></div></details>`;
  }).join('')}</section>`).join('');
  main.innerHTML=`<article class="inner narrow training">${pageHead('Карточка №'+card.number,'Карточки тренажа')}
- <a class="secondary" href="#training">${I('list',17)} Все карточки</a>${groupHTML}
+ <a class="secondary" href="#training">${I('list',17)} Все карточки</a><p class="sourceNote">Для самоподготовки. Фрагменты РЛЭ 2016 года сверяйте с оригиналом и действующей документацией вашего самолёта.</p>${groupHTML}
  <div class="trainNav">${card.number>1?`<a class="secondary" href="#training/${card.number-1}">${I('back',17)} №${card.number-1}</a>`:''}
  ${card.number<cards.length?`<a class="secondary" href="#training/${card.number+1}">№${card.number+1} ${I('arrow',17)}</a>`:''}</div>${foot()}</article>`;
- const load=()=>$$('[data-training-topic][open]').forEach(x=>{if(x.refreshTraining)x.refreshTraining()});
  for(const node of $$('[data-training-topic]')){
-  const item=topics[Number(node.dataset.trainingTopic)],selected=trainingSources(item.refs,cases,byId),box=$('.trainSources',node);
+  const index=node.dataset.trainingTopic,item=topics[Number(index)],body=$('.trainBody',node);
   node.refreshTraining=()=>{
    if(!node.open)return;
-   if(!selected.length){box.innerHTML='<p class="note">В библиотеке нет специального источника по этой теме. Для полной подготовки нужно соответствующее учебное пособие.</p>';return;}
-   if(!box.querySelector('select')){
-    box.innerHTML=`<label class="trainLabel">Материал · ${selected.length} стр.<select aria-label="Страница источника">${selected.map((r,i)=>`<option value="${i}">${esc(bname(byId.get(r.id)))}${r.label?' — '+esc(r.label):''}</option>`).join('')}</select></label><div class="trainSourceText"></div>`;
-    $('select',box).onchange=node.refreshTraining;
+   if(body.childElementCount){
+    if(item.manual)$('.trainSources',body).innerHTML=passageHTML(n,item.refs);
+    return;
    }
-   const i=Number($('select',box).value),r=selected[i],e=byId.get(r.id);
-   const original=r.section?'#read/'+r.id+'?section='+r.section:'#read/'+r.id;
-   const sourceText=texts?.[r.id]?.[0];
-   $('.trainSourceText',box).innerHTML=`<div class="trainReadBar"><a class="secondary" href="${original}">${I('book',17)} Оригинал · с. ${e.n}</a>${i>0?'<button type="button" class="secondary" data-training-page="-1">←</button>':''}${i+1<selected.length?'<button type="button" class="secondary" data-training-page="1">→</button>':''}</div>
-   <p class="note">Текст страницы из источника. Формулы, таблицы и распознанные обозначения сверяйте с оригиналом.</p>
-   ${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
-   <div class="trainText">${sourceText?esc(sourceText.replace(/\\n/g,'\n')):loadError?'Текст недоступен. Откройте оригинал.':texts?'На странице нет текстового слоя. Откройте оригинал.':'Загружаем текст…'}</div>`;
-   for(const b of $$('[data-training-page]',box))b.onclick=()=>{$('select',box).value=i+Number(b.dataset.trainingPage);node.refreshTraining()};
+   body.innerHTML=trainingAnswer(item,n);
+   const more=$('.trainExtra',body);
+   if(more)more.addEventListener('toggle',()=>{if(more.open)bindPaper(more)});
   };
-  node.addEventListener('toggle',node.refreshTraining);
+  node.addEventListener('toggle',()=>{
+   node.refreshTraining();
+   if(node.isConnected&&route==='training'&&key===String(n)){
+    history.replaceState({...history.state,training:n,expandedTopics:$$('[data-training-topic][open]').map(t=>t.dataset.trainingTopic)},'');
+   }
+  });
+  if(history.state?.training===n&&history.state.expandedTopics?.includes(index)){
+   node.open=true;node.refreshTraining();
+  }
  }
- if(texts)load();
 }
 
 const studyIndex=new Map([...cases,...questions].map(x=>{
@@ -257,8 +305,10 @@ function studyList(){
  if(flag)flag.onclick=()=>{flag.setAttribute('aria-pressed',String(flag.getAttribute('aria-pressed')!=='true'));update(true)};
  update(false);
 }
-const extraSources={'pop-exam-23':[75,77],'pop-exam-33':[72,73,74,75],'pop-extra-1':[241],'pop-extra-2':[4],'pop-extra-3':[185]};
+const extraSources={'pop-exam-23':[75,76,77],'pop-exam-33':[72,73,74],'pop-extra-1':[241],'pop-extra-2':[4],'pop-extra-3':[185]};
 function popCard(x){
+ const parts=questionSections(x.id);
+ const zhuk=x.id==='pop-exam-5'||x.id==='pop-example-5';
  const siblings=questions.filter(q=>q.kind===x.kind),i=siblings.indexOf(x);
  const source=byId.get(x.source),example=x.kind==='example';
  const data=x.id.startsWith('pop-one-calc')?35:x.id.startsWith('pop-two-calc')?98:0;
@@ -275,31 +325,39 @@ function popCard(x){
  <h2>${esc(caption)}</h2>
  ${body?`<p class="short">${esc(body)}</p>`:''}
  <div class="popOrig">
- <a class="secondary" href="#read/${x.source}?section=${x.id}">${I('book',16)} Оригинал · с. ${source.n}</a>
+ <a class="secondary" href="#read/${x.source}?section=${x.id}">${I('book',16)} ${example?'Полная страница':'Условие'} · с. ${source.n}</a>
  ${x.id==='pop-exam-15'?'<a class="secondary" href="#read/pop128">Продолжение · с. 128</a>':''}
  ${data?`<a class="secondary" href="#read/pop${data}">Исходные данные · с. ${data}</a>`:''}</div>
  ${rle.length?`<p class="sourceNote">Нумерация РЛЭ в издании 2003 года отличается от РЛЭ 2016 года в библиотеке.</p><div class="popOrig">${rle.map(n=>`<a class="chip" href="#read/rle${n}">РЛЭ · с. ${n}</a>`).join('')}</div>`:''}
- <h3 class="paperTitle">${example?'Расчёт в конспекте':inSet(x,'calc')?'Материал для решения':'Материал для ответа'}<a class="link" id="openPaper" href="#read/pop${x.links[0]}">В книге ${I('up',15)}</a></h3>
- <div class="paperTabs">${x.links.map(n=>`<button class="chip" data-sheet="${n}" aria-pressed="false">с. ${n}</button>`).join('')}</div>
- <a class="paper" href="#read/pop${x.links[0]}" aria-label="Открыть страницу в читалке"></a>
- <p class="sourceNote">Фрагменты учебного пособия 2003 года. Для полётов используйте действующее РЛЭ.</p>
+ ${zhuk?`<div class="trainText">${zhukAnswer.split('\n').map(s=>`<p>${esc(s)}</p>`).join('')}</div>`:''}
+ <h3 class="paperTitle">${example?'Расчёт в конспекте':inSet(x,'calc')?'Материал для решения':'Материал для ответа'}</h3>
+ ${paperHTML(parts)}
+ <p class="sourceNote">${parts.at(-1).n===113?'В этой копии с. 114–126 отсутствуют. ':''}Фрагменты учебного пособия 2003 года. Для полётов используйте действующее РЛЭ.</p>
  <div class="popTurn">${turn(siblings[i-1],'← Назад')}${turn(siblings[i+1],'Далее →')}</div>
  <a class="secondary full" href="#questions?set=pop&group=${safe(x.group)}">${esc(x.group)} · ${siblings.length}</a>
  <a class="link related" href="#book/pop">Опорный конспект ${I('book',16)}</a>
  ${foot()}</article>`;
 }
-function bindPaper(x){
- const panel=$('.paper');
- async function show(n){
-  const entry=byId.get('pop'+n);
-  for(const b of $$('[data-sheet]'))b.setAttribute('aria-pressed',String(b.dataset.sheet===String(n)));
-  $('#openPaper').href=panel.href='#read/'+entry.id;
-  panel.innerHTML='<div class="loading">Открываем страницу…</div>';
-  try{await renderPage(panel,entry)}
-  catch{if(panel.isConnected&&panel.hash==='#read/'+entry.id)panel.innerHTML='<p>Открыть оригинал в читалке</p>'}
+function paperHTML(parts){
+ return parts.map(({n,top,bottom})=>`<a class="paperPart" href="#read/pop${n}" aria-label="Открыть в конспекте страницу ${n}"><span class="paperLabel">Попков · с. ${n} ${I('up',14)}</span><span class="paper" data-page="${n}" data-top="${top}" data-bottom="${bottom}" style="aspect-ratio:419.6 / ${bottom-top}"></span></a>`).join('');
+}
+// PDF.js использует один активный рендер. Не прерываем фрагмент при открытии
+// нескольких тем и пропускаем задания, если пользователь уже сменил экран.
+let paperQueue=Promise.resolve();
+function bindPaper(root){
+ for(const box of $$('.paper[data-page]',root)){
+  if(box.dataset.pending||$('canvas',box))continue;
+  const {page,top,bottom}=box.dataset;
+  box.dataset.pending='1';
+  paperQueue=paperQueue.then(async()=>{
+   try{
+    if(!box.isConnected||box.closest('details:not([open])'))return;
+    await renderPage(box,byId.get('pop'+page),false,0,{top:+top,bottom:+bottom});
+   }catch{
+    if(box.isConnected)box.innerHTML='<span class="note">Открыть оригинал в читалке</span>';
+   }finally{delete box.dataset.pending}
+  });
  }
- for(const b of $$('[data-sheet]'))b.onclick=()=>show(Number(b.dataset.sheet));
- show(x.links[0]);
 }
 
 function questionView(x){
@@ -317,7 +375,7 @@ function questionView(x){
  ${g?`<a class="link related" href="#topic/${g.key}">Тема «${esc(g.title)}» ${I('arrow',17)}</a>`:''}
  ${more.length?`<h3>По этой теме</h3><div class="studyRows">${more.map(q=>`<a href="#questions/${q.id}"><span>${esc(q.title)}</span>${I('right',16)}</a>`).join('')}</div>`:''}
  <a class="secondary full" href="#questions">Все вопросы ${I('list',17)}</a>${foot()}</article>`;
- if(x.kind)bindPaper(x);
+ if(x.kind)bindPaper(main);
  const button=$('#keep');
  function redraw(){
   button.setAttribute('aria-pressed',String(repeat.has(x.id)));
@@ -643,7 +701,7 @@ async function loadTexts(){
    };
    worker.postMessage({type:'init',books,figs,texts});
   }catch{useFallback()}
- }catch{loadError=true;runQuery()}
+ }catch{loadError=true;if(route==='training')$$('[data-training-topic][open]').forEach(n=>n.refreshTraining?.());runQuery()}
 }
 function useFallback(){
  if(fallback)return;
