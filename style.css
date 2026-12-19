@@ -589,3 +589,30 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 .paperLabel{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin:6px 0}
 .paperPart .paper{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;border-radius:6px}
 .paper:empty:after{content:"Открываем фрагмент…";font-size:12px;color:var(--muted)}
+
+/* Навигация и методика */
+.nav{--ink:#6fe4d2;--wash:#123b40}
+.studyCards>a[href="#method"]{--tone:#bcaeff;--tint:#292846}
+.studyCards a>div,.studyRows a>span{min-width:0;overflow-wrap:anywhere}
+.lesson h3,.starts h3{margin:16px 0 6px;font-size:16px;line-height:1.35}
+.lesson ol{padding-left:22px;margin-top:8px}
+.lesson li{margin-bottom:5px}
+.lesson p{margin:0 0 14px}
+.lesson small,.startGrid small{color:var(--muted)}
+.lesson[open]>summary{color:var(--accent)}
+.starts{background:var(--raised);border-radius:16px;margin:18px 0;padding:16px;line-height:1.55}
+.starts h3{margin:0}
+.starts p{font-size:14px;margin:10px 0}
+.startGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.startGrid a{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font-weight:700;overflow-wrap:anywhere;line-height:1.4}
+.startGrid a[aria-current],.startGrid a:hover{color:var(--accent);border-color:var(--accent)}
+.startGrid small{font-size:12px;font-weight:400}
+.starts .sourceNote{font-size:13px;color:var(--muted);margin-bottom:0}
+.shelf .booktext h3{overflow-wrap:anywhere}
+.bookcard.nav h3{font-size:clamp(14px,1.4vw,18px)}
+.topic-layout h2{margin-top:22px}
+.topic-layout h3{font-size:16px;margin:16px 0 6px}
+@media(min-width:850px){.studyCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1160px){.shelf{grid-template-columns:repeat(4,minmax(0,1fr))}.studyCards{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.studyCards>a{padding:14px;gap:10px}.studyCards strong{font-size:16px}.studyCards small{font-size:12px}}
+@media(max-width:550px){.starts{padding:12px}.startGrid a{font-size:13px;padding:10px}.startGrid small{font-size:11px}.bookhero.nav>div:last-child{width:100%}.bookhero.nav .art{opacity:.22}.bookhero.nav h2{font-size:19px}.popSheet .answerMeta span{max-width:100%}}
+@media(max-width:360px){.startGrid{grid-template-columns:1fr}}

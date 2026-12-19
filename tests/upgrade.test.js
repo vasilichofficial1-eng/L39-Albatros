@@ -9,7 +9,7 @@ const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const prior of ['r4','r5','r6','r7'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
+for(const prior of ['r4','r5','r6','r7','r8'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
  const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],
@@ -37,7 +37,7 @@ for(const prior of ['r4','r5','r6','r7'])for(const saved of [true,false])test('�
  const after=await caches.open(current);
  assert.equal(await after.match(scope+'books/pad.pdf'),undefined);
  for(const p of files)assert.equal(!!await after.match(scope+p),saved||!p.startsWith('books/'),p);
- for(const p of ['data/catalog.json','data/pages.json','popkov.js','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
+ for(const p of ['data/catalog.json','data/pages.json','bank.js','method.js','data/nav.json','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
  assert.equal(await (await after.match(scope+'assets/atlas/pad0.bin')).text(),prior==='r4'?'new':'old');
  if(saved){
   assert.equal(await (await after.match(scope+'books/pop.pdf')).text(),'new');

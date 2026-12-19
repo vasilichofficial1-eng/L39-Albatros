@@ -87,29 +87,6 @@ const cuts=[
  ['gust',112,57],
  ['-',114,38],
 ];
-const groups={
- 'exam':'general layout:tail aero:quality mech zhuk speeds envelope climb:glide stable:curve cg yaw:lateral takeoff:run landing:length cross takeoff:run+circuit up:second+diagram final:mistakes around engine:approach flaps load turn:errors envelope+rate dive hill spiral combat over loop:half stall pull spin recover range:wind gust',
- 'example':'wing polar:quality mech formula zhuk speeds envelope rate steep glide glide stable speed handling:curve cg slip lift accel:run run landing:length length abort cross first:second second:final+diagram engine approach flaps load load turn modes bank:errors spiral spiral dive hill combat loop loop half half over stall range:hour km wind gust gust',
- 'extra':'general general layout:tail speeds+rate:steep+stall+hour:km modes general+cg handling:curve lift+touch+circuit:up+final up+second:final+approach up first:second circuit+final cross flaps around stable+cg mech spin formula+envelope cg+recover tail+handling spin:recover bank mech+speeds turn stall glide glide dive brake:length mech+takeoff:lift load',
- 'task':'hour takeoff:run glide turn formula+envelope km touch:length curve turn steep quality+speeds roll:lateral stall turn brake:length turn+stall lift load+stall formula+envelope',
- 'problem1':'wing cy:quality mech',
- 'self1':'formula+envelope formula+envelope formula+envelope',
- 'problem2':'quality+speeds mech+speeds quality+speeds envelope rate steep steep speeds+stall envelope glide glide speeds rate envelope steep+lift mech glide glide',
- 'self2':'speeds+stall speeds rate steep rate glide glide+engine',
- 'problem3':'stable+cg stable stable+takeoff stable:speed speed speed:handling cg cg yaw:roll',
- 'self3':'curve slip slip lateral',
- 'problem4':'lift:run lift:run lift:run accel:run cross stable+takeoff touch:length brake:length second+diagram takeoff:run takeoff:run second+modes second+diagram second+stall second+stall handling second:final touch:length',
- 'self4':'accel:run between:second+diagram+turn second+diagram mech+touch:length+flaps',
- 'problem6':'load:turn dive hill turn+spiral',
- 'self6':'load:turn dive dive dive hill spiral spiral',
- 'one-calc':'formula formula formula envelope speeds speeds+stall quality+speeds glide curve slip slip lateral',
- 'one-q':'wing envelope envelope+load mech cy:quality wing mech envelope+speed formula+envelope zhuk zhuk:steep glide glide glide stable:speed+yaw:roll speed handling yaw:roll stable+yaw curve+slip:lateral curve zhuk+climb:glide',
- 'one-know':'stable+cg speeds+steep+stall rate general',
- 'two-calc':'turn turn turn speeds+stall stall load+stall lift touch accel:run brake:length',
- 'two-q':'takeoff:length mech+takeoff:lift flaps turn+spiral lift+touch brake:length slip+bank+spiral glide turn+spiral formula+envelope',
- 'two-know':'mistakes speeds+rate:steep+stall load cross cross around accel:run+brake:length circuit:final+diagram climb:steep+turn:spiral engine:approach flaps',
- 'text':'polar:quality cross up between second second gust',
-};
 const index=new Map(cuts.map(([name],i)=>[name,i]));
 export function fragments(spec){
  const result=[];
@@ -128,8 +105,3 @@ export function fragments(spec){
  }
  return result;
 }
-export function questionSections(id){
- const [,group,i]=/^pop-(.+)-(\d+)$/.exec(id);
- return fragments(groups[group].split(' ')[Number(i)-1]);
-}
-export const zhukAnswer='Кривые Жуковского показывают на одном графике зависимость располагаемой тяги двигателя и лобового сопротивления от скорости при заданных высоте, массе и конфигурации. В установившемся горизонтальном полёте потребная тяга равна сопротивлению. Вертикальный промежуток между кривыми даёт избыток тяги ΔP = Pр − X. При равенстве тяги и сопротивления ΔP = 0.\nМинимальное сопротивление Xмин = mg / Kмакс достигается при максимальном качестве. С высотой располагаемая тяга уменьшается. В модели конспекта кривая сопротивления в приборных скоростях остаётся на месте, а в истинных смещается вправо. Отклонение закрылков меняет поляру и обычно увеличивает сопротивление при той же скорости.';

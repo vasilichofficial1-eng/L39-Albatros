@@ -34,8 +34,8 @@ test('Каждая ссылка на источник существует, ме
 test('Модуль включён в офлайн-поставку',()=>assert.ok(read('files.json').files.includes('training.js')));
 
 import {rleSection,passages,drills,illustrations,theoryReading} from '../training.js';
-import {questionSections,fragments} from '../sections.js';
-import {popkov} from '../popkov.js';
+import {fragments} from '../sections.js';
+import {questions} from '../study.js';
 import {fold} from '../search.js';
 const pages=read('data/pages.json');
 const passage=(number,i)=>passages(number,failureTopics[number-1][i-1].slice(1),cases,pages).map(x=>x.text).join('\n');
@@ -93,10 +93,10 @@ test('Теоретические пояснения, целевые рисунк
  assert.ok(drills[5][3].includes(String(Math.round(85-(Math.atan(.1)+Math.atan(.05))*180/Math.PI))));
  assert.ok(drills[9][3].includes((Math.asin(.1)*180/Math.PI).toFixed(2).replace('.',',')));
 });
-test('Все карточки конспекта имеют размеченные фрагменты. Заголовок соседней темы исключён',()=>{
+test('Фрагменты конспекта привязаны к новым вопросам. Заголовок соседней темы исключён',()=>{
  assert.ok(read('files.json').files.includes('sections.js'));
- for(const q of popkov){
-  const clips=questionSections(q.id);
+ for(const q of questions.filter(q=>q.section)){
+  const clips=fragments(q.section);
   assert.ok(clips.length,q.id);
   for(const {n,top,bottom} of clips){
    assert.ok(byId.has('pop'+n)&&top>=30&&top<bottom&&bottom<570,q.id);
@@ -104,10 +104,8 @@ test('Все карточки конспекта имеют размеченны
   }
  }
  const expected=[{n:13,top:91,bottom:563},{n:14,top:36,bottom:168}];
- for(const kind of ['exam','example']){
-  assert.deepEqual(questionSections('pop-'+kind+'-5'),expected);
-  assert.equal(questionSections('pop-'+kind+'-6')[0].top,expected[1].bottom);
- }
+ assert.deepEqual(fragments(questions.find(q=>q.id==='011').section),expected);
+ assert.equal(fragments('speeds')[0].top,expected[1].bottom);
  assert.equal(fragments('cy').at(-1).bottom,fragments('cx')[0].top);
  assert.equal(fragments('polar').at(-1).bottom,fragments('quality')[0].top);
  assert.equal(fragments('recover').at(-1).bottom,246);

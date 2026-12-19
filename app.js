@@ -1,4 +1,5 @@
-import {questionSections,fragments,zhukAnswer} from './sections.js';
+import {lessons} from './method.js';
+import {fragments} from './sections.js';
 import {trainingCards,trainingSources,passages,drills,navReading,illustrations,theoryReading} from './training.js';
 import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
@@ -30,7 +31,7 @@ const linkTo=(id,q='')=>'#read/'+id+(q?'?q='+safe(q):'');
 const variants=['Подъёмная сила','Закрылки','АИ-25ТЛ','РСБН-5С'];
 const searchLink=q=>'#search?q='+safe(q);
 const nav=[['home','home','Главная'],['topics','grid','Темы'],['gallery','image','Иллюстрации'],['saved','save','Закладки']];
-const figSrc=k=>'./assets/figures/'+k+'.webp';
+
 let books,figs,list,byId,texts,worker,fallback,ready=false,loadError=false;
 let route='',key='',params=new URLSearchParams(),backPos=0;
 let saved=get('saved',[]),historyList=get('history',[]),recent=get('queries',[]);
@@ -65,7 +66,7 @@ function pageHead(title,hint=''){
 }
 function makeNav(mobile){
  const tabs=mobile?[nav[0],['search','search','Поиск'],...nav.slice(1)]:nav;
- return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&['topic','cases','questions','training'].includes(route)||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
+ return tabs.map(([n,i,t])=>`<a href="#${n}" ${(n===route||n==='topics'&&['topic','cases','questions','training','method'].includes(route)||n==='home'&&route==='book')?'aria-current="page"':''}>${I(i,mobile?22:18)}<span>${t}</span></a>`).join('');
 }
 function header(){
  $('#head').innerHTML=`<div class="wrap head-inner"><a class="brand" href="#home" aria-label="Л-39, главная">${logo}<strong>Л-39</strong></a>
@@ -96,8 +97,8 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.7</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
-const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
+const foot=()=>`<footer><span>Л-39 · Версия 1.8</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const studyNames={method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
 const caseURL=c=>'#read/'+c.source+'?section='+c.id;
@@ -107,16 +108,16 @@ function studyCards(){
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
   <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>12 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>
+  <a href="#method"><span>${I("book",24)}</span><div><strong>Методика лётного обучения</strong><small>9 тем · обучение, контроль и допуск</small></div>${I("right",18)}</a>
   <a href="#questions"><span>${icon('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.1')}</span>
   <div><strong>Актуальные вопросы</strong><small>${many(questions.length,'карточка','карточки','карточек')}</small></div>${I('right',18)}</a>
  </nav>`;
 }
-const navBook=encodeURI('http://akvictoria.by/wp-content/uploads/2019/01/Черный-М.А.-Кораблин-В.И.-Самолетовождение.pdf');
 function navigationSource(pages){
  if(!pages)return '';
  if(pages==='-')return '<p class="sourceNote">Дополнение по определению плотности. Отдельного примера перевода топлива в книге не найдено.</p>';
  const sun=pages==='41, 324';
- return `<p class="sourceNote"><a href="${navBook}#page=${parseInt(pages,10)}" target="_blank" rel="noopener noreferrer">М. А. Чёрный, В. И. Кораблин. «Самолётовождение», 1973 · с. ${esc(pages)} ↗</a>${sun?' · Углы и астрономические таблицы. Формула азимута приведена дополнительно по <a href="https://aa.usno.navy.mil/faq/alt_az" target="_blank" rel="noopener noreferrer">USNO ↗</a>.':''}</p>`;
+ return `<p class="sourceNote"><a href="#read/nav${parseInt(pages,10)}">М. А. Чёрный, В. И. Кораблин. «Самолётовождение», 1973 · с. ${esc(pages)}</a> ${pages.split(', ').slice(1).map(x=>`<a href="#read/nav${parseInt(x,10)}">Перейти к с. ${esc(x)}</a>`).join(' ')}${sun?' · Углы и астрономические таблицы. Формула азимута приведена дополнительно по <a href="https://aa.usno.navy.mil/faq/alt_az" target="_blank" rel="noopener noreferrer">USNO ↗</a>.':''}</p>`;
 }
 function originalLinks(refs){
  const sources=trainingSources(refs,cases,byId);
@@ -139,16 +140,20 @@ function trainingAnswer(item,number){
  const src=drill?drills[drill-1][0]:item.pages;
  let html=za?`<p class="note">ЗА по карточке · ${esc(za)}</p>`:'';
  if(number===8&&refs[0]==='165-150')html+='<p class="sourceNote">Пункт 665 РЛЭ объединяет разрушение остекления и срыв откидной части фонаря.</p>';
+ const method={'1.4':2,'2.4':2,'3.4':2,'4.4':2,'5.4':2,'6.4':2,'7.4':2,'8.4':2,'9.4':2,'10.4':2,'11.4':3,'12.4':1,'13.4':1,'14.4':7,'15.4':8}[id];
+ if(method)html+=`<a class="secondary" href="#method/${method}">${I('book',16)} МЛО · ${esc(lessons[method-1][0])}</a>`;
  if(id?.endsWith('.4'))html+='<p class="sourceNote">Пояснение для самоподготовки. Порядок занятия определяет утверждённая программа.</p>';
  if(body)html+=`<div class="trainText">${body.split('\n').map(s=>`<p>${esc(s)}</p>`).join('')}</div>`;
  if(drill){
   const [,formula,units,example]=drills[drill-1];
   html+=`<div class="trainMath">${esc(formula)}</div><p>${esc(units)}</p><div class="trainExample"><strong>Пример расчёта</strong><p>${esc(example)}</p></div>`;
  }
+ if(refs[0]==='150-68')html+=launchMenu(number);
  if(manual)html+=`<div class="trainSources">${passageHTML(number,refs)}</div>`;
+ if(refs[0]==='149-265')html+='<p class="sourceNote">Отдельная тема для повторения. Запуск в полёте рассматривается отдельно от отказа на взлёте.</p>'+launchMenu(0);
  if(figures.length)html+=`<div class="figgrid two">${figures.map(figCard).join('')}</div>`;
  if(theoryReading[id])html+=`<details class="trainExtra"><summary>Фрагмент конспекта Попкова ${I('down',17)}</summary>${paperHTML(fragments(theoryReading[id]))}</details>`;
- if(id==='8.1'||id==='9.1')html+='<a class="link related" href="#questions/pop-exam-5">Кривые Жуковского · график и формулы →</a>';
+ if(id==='8.1'||id==='9.1')html+='<a class="link related" href="#questions/011">Кривые Жуковского · график и формулы →</a>';
  return html+navigationSource(src)+(manual?'':originalLinks(refs));
 }
 function trainingView(){
@@ -157,7 +162,7 @@ function trainingView(){
   const tile=c=>`<a class="trainTile" href="#training/${c.number}"><strong>Карточка №${c.number}</strong><span>${c.failures.length?c.failures.length+' отказов · ':''}${c.theory.length} теоретических вопроса${c.navigation?' · 1 тренаж':''}</span>${I('right',18)}</a>`;
   main.innerHTML=`<div class="inner narrow study training">${pageHead('Карточки тренажа','12 комплексных карточек и 3 дополнительные по теории')}
   <div class="trainGrid">${cards.slice(0,12).map(tile).join('')}</div>
-  <h2>Дополнительная теория</h2><div class="trainGrid">${cards.slice(12).map(tile).join('')}</div>${foot()}</div>`;
+  ${launchMenu(0)}<h2>Дополнительная теория</h2><div class="trainGrid">${cards.slice(12).map(tile).join('')}</div>${foot()}</div>`;
   return;
  }
  const n=card.number,sections=[];
@@ -198,7 +203,7 @@ function trainingView(){
     history.replaceState({...history.state,training:n,expandedTopics:$$('[data-training-topic][open]').map(t=>t.dataset.trainingTopic)},'');
    }
   });
-  if(history.state?.training===n&&history.state.expandedTopics?.includes(index)){
+  if((item.refs[0]==='150-68'&&params.get('launch')==='1')||(history.state?.training===n&&history.state.expandedTopics?.includes(index))){
    node.open=true;node.refreshTraining();
   }
  }
@@ -212,13 +217,17 @@ const studyIndex=new Map([...cases,...questions].map(x=>{
 }));
 function studyMatches(list,query){
  if(!query.trim())return list;
+ const number=query.trim().match(/^(?:вопрос *)?(?:№|#)? *([0-9]+)$/i);
+ if(number&&list===questions)return list.filter(x=>+x.id===+number[1]);
  const terms=tokens(fold(query).split(' ').filter(w=>!['почему','такое','чем','отличается','как','зачем','при','от','и','на','для','ли','что'].includes(w)).join(' '));
  if(!terms.length)return [];
  return list.filter(x=>terms.every(t=>studyIndex.get(x).some(w=>w===t||t.length>=2&&w.startsWith(t))));
 }
 function studyHints(query){
- if(exact||fold(query).length<2)return '';
+ if(exact||fold(query).length<2&&!/\d/.test(query))return '';
  const parts=[];
+ const m=lessons.findIndex(([title,blocks])=>fold(title+' '+blocks.flat(2).join(' ')).includes(fold(query)));
+ if(!filter&&(m>=0||/^(мло|методика летного обучения)$/.test(fold(query))))parts.push(`<a href="#method${m>=0?'/'+(m+1):''}">${I('book',18)}<span>Методика лётного обучения${m>=0?' · '+esc(lessons[m][0]):''}</span>${I('right',16)}</a>`);
  const special=/^(особые случаи|особый случай|особые случаи в полете|осл|осо)$/i.test(fold(query));
  const faq=/^(вопросы|актуальные вопросы|вопрос|актуальные)$/i.test(fold(query));
  const hits=special?cases:studyMatches(cases,query);
@@ -228,33 +237,26 @@ function studyHints(query){
   parts.push(`<a href="${href}">${I('book',18)}<span><small>Особые случаи в полёте · РЛЭ</small>${hits.length===1?esc(c.title):'Разделы главы VIII · '+hits.length}</span>${I('right',16)}</a>`);
  }
  if(qs.length){
-  const href=qs.length===1?'#questions/'+qs[0].id:'#questions'+(filter==='pop'?'?set=pop'+(faq?'':'&q='+safe(query)):faq?'':'?q='+safe(query));
+  const href=qs.length===1?'#questions/'+qs[0].id:'#questions'+(filter?'?set='+filter+(faq?'':'&q='+safe(query)):faq?'':'?q='+safe(query));
   parts.push(`<a href="${href}">${I('text',18)}<span><small>Актуальные вопросы</small>${qs.length===1?esc(qs[0].title):'Вопросы по теме · '+qs.length}</span>${I('right',16)}</a>`);
  }
  return parts.length?'<div class="studyHints">'+parts.join('')+'</div>':'';
 }
-const sets={all:'Все',pop:'Конспект',exam:'К зачёту',calc:'Расчёты',ind:'Индивидуальные',base:'Разборы'};
+const sets={all:'Все',rle:'РЛЭ',pad:'Аэродинамика',pop:'Конспект',nav:'Самолётовождение',air:'Самолёт и двигатель',ao:'АО и РЭО',av:'Вооружение',calc:'Расчёты'};
 function inSet(x,mode){
- switch(mode){
-  case 'pop':return !!x.kind;
-  case 'exam':return ['exam','extra','task'].includes(x.kind);
-  case 'calc':return ['task','self','example'].includes(x.kind)||x.label?.startsWith('Расчёт')||x.id==='pop-one-q-21';
-  case 'ind':return ['one','two'].includes(x.kind);
-  case 'base':return !x.kind;
-  default:return true;
- }
+ return mode==='all'||(mode==='calc'?x.calculation:x.refs.some(id=>byId.get(id)?.b===mode));
 }
 function studyList(){
  const emergencies=route==='cases';
  const items=emergencies?cases:questions;
- const question=!emergencies&&items.find(x=>x.id===key);
+ const question=!emergencies&&items.find(x=>x.id===key||(/^\d+$/.test(key)&&+key===+x.id));
  if(question)return questionView(question);
  const groups=[...new Set(items.map(x=>x.group))];
  let mode=!emergencies&&Object.hasOwn(sets,params.get('set'))?params.get('set'):'all';
  const savedOnly=!emergencies&&params.get('repeat')==='1';
- const placeholder=emergencies?'Например, помпаж или шасси':'Поиск по вопросам и ответам';
+ const placeholder=emergencies?'Например, помпаж или шасси':'Номер или текст, например № 037';
  main.innerHTML=`<div class="inner narrow study">
- ${pageHead(studyNames[route],emergencies?'РЛЭ Л-39 · 2016 · Глава VIII, с. 149–184':'Вопросы, расчёты и материалы для подготовки')}
+ ${pageHead(studyNames[route],emergencies?'РЛЭ Л-39 · 2016 · Глава VIII, с. 149–184':'Постоянные номера · поиск по номеру, вопросу или ответу')}
  ${emergencies?'<p class="studyNotice">Учебный указатель. Каждая ссылка открывает оригинал РЛЭ. Для полётов используйте действующую документацию вашего борта.</p>':''}
  <form class="searchbar" id="studyform" role="search">${I('search',21)}
  <input id="studyquery" type="search" aria-label="${placeholder}" placeholder="${placeholder}" autocomplete="off" maxlength="160" value="${esc(params.get('q')||'')}">
@@ -293,7 +295,7 @@ function studyList(){
    if(!subset.length)return '';
    return `<section><h2>${esc(g)} <small>${subset.length}</small></h2><div class="studyRows">${subset.map(x=>`
     <a href="${emergencies?caseURL(x):'#questions/'+x.id}">
-     <span>${x.kind?`<small class="popLabel">${esc(x.label)} · с. ${x.source.slice(3)}</small>`:''}${highlight(x.title,q)}</span>
+     <span>${emergencies?'':`<small class="popLabel">${x.label} · ${esc(books[byId.get(x.refs[0]).b].short)} · с. ${byId.get(x.refs[0]).n}</small>`}${highlight(x.title,q)}</span>
      ${emergencies?`<b>с. ${x.page}</b>`:repeat.has(x.id)?I('save',17):''}${I('right',16)}
     </a>`).join('')}</div></section>`;
   }).join('');
@@ -304,39 +306,6 @@ function studyList(){
  $('#studyreset').onclick=()=>{field.value='';field.focus();update(true)};
  if(flag)flag.onclick=()=>{flag.setAttribute('aria-pressed',String(flag.getAttribute('aria-pressed')!=='true'));update(true)};
  update(false);
-}
-const extraSources={'pop-exam-23':[75,76,77],'pop-exam-33':[72,73,74],'pop-extra-1':[241],'pop-extra-2':[4],'pop-extra-3':[185]};
-function popCard(x){
- const parts=questionSections(x.id);
- const zhuk=x.id==='pop-exam-5'||x.id==='pop-example-5';
- const siblings=questions.filter(q=>q.kind===x.kind),i=siblings.indexOf(x);
- const source=byId.get(x.source),example=x.kind==='example';
- const data=x.id.startsWith('pop-one-calc')?35:x.id.startsWith('pop-two-calc')?98:0;
- const rle=extraSources[x.id]||[];
- const turn=(q,label)=>q?`<a class="secondary" href="#questions/${q.id}">${label}</a>`:'';
- const first=x.body.split('\n')[0];
- const standAlone=!example&&!x.title.endsWith('…')&&first.replace(/[:;.]+$/,'')===x.title;
- const body=standAlone?x.body.split('\n').slice(1).join('\n'):x.body;
- const caption=x.title.endsWith('…')?x.group+' · '+x.label:x.title;
- return `<article class="inner narrow answer popSheet">
- ${pageHead('Актуальные вопросы')}
- <div class="answerMeta"><span>${esc(x.group)}</span><button id="keep" class="chip"></button></div>
- <p class="metaLine">Н. П. Попков · ${esc(x.label)} · с. ${source.n}</p>
- <h2>${esc(caption)}</h2>
- ${body?`<p class="short">${esc(body)}</p>`:''}
- <div class="popOrig">
- <a class="secondary" href="#read/${x.source}?section=${x.id}">${I('book',16)} ${example?'Полная страница':'Условие'} · с. ${source.n}</a>
- ${x.id==='pop-exam-15'?'<a class="secondary" href="#read/pop128">Продолжение · с. 128</a>':''}
- ${data?`<a class="secondary" href="#read/pop${data}">Исходные данные · с. ${data}</a>`:''}</div>
- ${rle.length?`<p class="sourceNote">Нумерация РЛЭ в издании 2003 года отличается от РЛЭ 2016 года в библиотеке.</p><div class="popOrig">${rle.map(n=>`<a class="chip" href="#read/rle${n}">РЛЭ · с. ${n}</a>`).join('')}</div>`:''}
- ${zhuk?`<div class="trainText">${zhukAnswer.split('\n').map(s=>`<p>${esc(s)}</p>`).join('')}</div>`:''}
- <h3 class="paperTitle">${example?'Расчёт в конспекте':inSet(x,'calc')?'Материал для решения':'Материал для ответа'}</h3>
- ${paperHTML(parts)}
- <p class="sourceNote">${parts.at(-1).n===113?'В этой копии с. 114–126 отсутствуют. ':''}Фрагменты учебного пособия 2003 года. Для полётов используйте действующее РЛЭ.</p>
- <div class="popTurn">${turn(siblings[i-1],'← Назад')}${turn(siblings[i+1],'Далее →')}</div>
- <a class="secondary full" href="#questions?set=pop&group=${safe(x.group)}">${esc(x.group)} · ${siblings.length}</a>
- <a class="link related" href="#book/pop">Опорный конспект ${I('book',16)}</a>
- ${foot()}</article>`;
 }
 function paperHTML(parts){
  return parts.map(({n,top,bottom})=>`<a class="paperPart" href="#read/pop${n}" aria-label="Открыть в конспекте страницу ${n}"><span class="paperLabel">Попков · с. ${n} ${I('up',14)}</span><span class="paper" data-page="${n}" data-top="${top}" data-bottom="${bottom}" style="aspect-ratio:419.6 / ${bottom-top}"></span></a>`).join('');
@@ -360,22 +329,48 @@ function bindPaper(root){
  }
 }
 
+const methodTitle='Методика лётного обучения';
+function methodView(){
+ const rows=lessons.map(([title,blocks],i)=>{
+  const body=blocks.map(([subtitle,value])=>`<h3>${esc(subtitle)}</h3>${Array.isArray(value)?`<ol>${value.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:`<p>${esc(value)}</p>`}`).join('');
+  return `<details class="trainTopic lesson" ${key===String(i+1)?'open':''}><summary><span>${i+1}. ${esc(title)}</span>${I('down',17)}</summary><div class="trainBody"><small>Учебный лист ${i<6?'1 · вопрос № '+(i+1):'2'}</small>${body}</div></details>`;
+ });
+ main.innerHTML=`<div class="inner narrow training">${pageHead(methodTitle,'Конспект по двум учебным листам')}
+ <p class="studyNotice">Сроки, критерии допуска и определения приведены по конспекту. Для принятия решений сверяйте их с действующей программой и руководящими документами.</p>
+ <div class="trainSection"><h2>Обучение и перерывы</h2>${rows.slice(0,6).join('')}</div>
+ <div class="trainSection"><h2>Контроль и безопасность</h2>${rows.slice(6).join('')}</div>${foot()}</div>`;
+ if(key)requestAnimationFrame(()=>$('.lesson[open]')?.scrollIntoView({block:'start'}));
+}
+function launchMenu(active){
+ const names=['ОСТ без подкрутки','ОСТ с подкруткой','АСТ без подкрутки','АСТ с подкруткой'];
+ return `<section class="starts"><h3>Запуск двигателя в полёте</h3>
+ <p>ОСТ — основная система топливопитания. АСТ — аварийная. Подкрутка относится к ротору КВД и выполняется от воздушного стартера.</p>
+ <div class="startGrid">${names.map((name,i)=>`<a href="#training/${3+i}?launch=1" ${active===3+i?'aria-current="true"':''}><small>Карточка № ${i+3} · п. ${632+i}</small>${name}</a>`).join('')}</div>
+ <p class="sourceNote">В каждом варианте приведены общие пункты 630–631, выбранный вариант и предупреждения со с. 152–153 РЛЭ.</p></section>`;
+}
+function questionLink(x){
+ return `<a href="#questions/${x.id}"><span><small class="popLabel">${x.label} · ${books[byId.get(x.refs[0]).b].short}</small>${esc(x.title)}</span>${I('right',16)}</a>`;
+}
 function questionView(x){
- const fig=figs.find(f=>f.key===x.figure),g=guides.find(g=>g.key===x.topic);
- const more=questions.filter(q=>!q.kind&&q!==x&&(q.group===x.group||q.topic===x.topic)).slice(0,2);
- document.title=x.title+' · Л-39';
- main.innerHTML=x.kind?popCard(x):`<article class="inner narrow answer">
+ const g=guides.find(g=>g.key===x.topic);
+ const more=questions.filter(q=>q!==x&&q.topic===x.topic);
+ const pos=questions.indexOf(x);
+ const step=(q,left)=>q?`<a class="secondary" href="#questions/${q.id}">${left?'← ':''}${q.label}${left?'':' →'}</a>`:'';
+ document.title=x.label+' · '+x.title+' · Л-39';
+ main.innerHTML=`<article class="inner narrow answer popSheet">
  ${pageHead('Актуальные вопросы')}
- <div class="answerMeta"><span>${esc(x.group)}</span><button id="keep" class="chip"></button></div>
+ <div class="answerMeta"><span>${x.label} · ${esc(x.group)}</span><button id="keep" class="chip"></button></div>
  <h2>${esc(x.title)}</h2>
  <p class="short">${esc(x.short)}</p><p>${esc(x.detail)}</p>
- ${fig?`<div class="asidefig">${figCard(fig)}</div>`:''}
+ ${x.topic==='restart'?launchMenu(+x.id-54):''}
+ ${x.section?paperHTML(fragments(x.section)):''}
  <h3>Где читать</h3><div class="studyRows">
  ${x.refs.map(id=>{const e=byId.get(id);return `<a href="#read/${id}">${tag(e.b)}<span>${esc(e.title)}</span><b>с. ${e.n}</b>${I('right',16)}</a>`}).join('')}</div>
- ${g?`<a class="link related" href="#topic/${g.key}">Тема «${esc(g.title)}» ${I('arrow',17)}</a>`:''}
- ${more.length?`<h3>По этой теме</h3><div class="studyRows">${more.map(q=>`<a href="#questions/${q.id}"><span>${esc(q.title)}</span>${I('right',16)}</a>`).join('')}</div>`:''}
+ <div class="popTurn">${step(questions[pos-1],true)}${step(questions[pos+1],false)}</div>
+ <a class="link related" href="#topic/${g.key}">Тема «${esc(g.title)}» ${I('arrow',17)}</a>
+ <div class="studyRows">${more.map(questionLink).join('')}</div>
  <a class="secondary full" href="#questions">Все вопросы ${I('list',17)}</a>${foot()}</article>`;
- if(x.kind)bindPaper(main);
+ if(x.section)bindPaper(main);
  const button=$('#keep');
  function redraw(){
   button.setAttribute('aria-pressed',String(repeat.has(x.id)));
@@ -406,10 +401,10 @@ function home(){
   <form class="searchbar" id="homeform" role="search">${I('search',23)}<input type="search" id="hero-input" name="q" placeholder="Поиск по всем книгам" aria-label="Поиск по всем книгам" autocomplete="off" enterkeyhint="search"><kbd>/</kbd><button aria-label="Найти">${I('arrow',23)}</button></form>
   <div class="chips quick">${chipLinks(variants)}</div></div></section>
   <div class="wrap content">${studyCards()}${recentPage()}
-    <section><div class="sectionhead"><h2>Библиотека</h2><span>6 книг <i></i>${Object.values(books).reduce((sum,b)=>sum+b.count,0).toLocaleString('ru-RU')} стр. PDF</span></div>
-    <div class="shelf">${['rle','pad','pop','air','ao','av'].map(bookCard).join('')}</div></section>
+    <section><div class="sectionhead"><h2>Библиотека</h2><span>7 книг <i></i>${Object.values(books).reduce((sum,b)=>sum+b.count,0).toLocaleString('ru-RU')} стр. PDF</span></div>
+    <div class="shelf">${['rle','pad','pop','nav','air','ao','av'].map(bookCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Ключевые темы</h2><a href="#topics">Все темы ${I('arrow',17)}</a></div>
-    <div class="topicgrid">${guides.slice(0,6).map(topicCard).join('')}</div></section>
+    <div class="topicgrid">${['lift','thrust','restart','instruments','wind','visual'].map(k=>topicCard(guides.find(g=>g.key===k))).join('')}</div></section>
     <section><div class="sectionhead"><h2>Иллюстрации</h2><a href="#gallery">Все ${figs.length} ${I('arrow',17)}</a></div>
     <div class="figgrid featured">${['panel','lift','airframe','turbine'].map(k=>figs.find(f=>f.key===k)).map(figCard).join('')}</div></section>${foot()}
   </div>`;
@@ -418,7 +413,7 @@ function home(){
 }
 function topics(){
  main.innerHTML=`<div class="wrap inner">${pageHead('Темы','Подборки по материалам библиотеки с переходами к первоисточникам.')}
- ${studyCards()}<div class="topicgrid">${guides.map(topicCard).join('')}</div>${foot()}</div>`;
+ ${studyCards()}${[...new Set(guides.map(g=>g.category))].map(c=>`<section><div class="sectionhead"><h2>${esc(c)}</h2></div><div class="topicgrid">${guides.filter(g=>g.category===c).map(topicCard).join('')}</div></section>`).join('')}${foot()}</div>`;
 }
 let galleryResults=[],viewerList=[],figureIndex=0,figureURL='';
 const figureRef=f=>f.num.startsWith('Прил.')?f.num.replace('.','. '):'Рис. '+f.num;
@@ -533,12 +528,17 @@ function compare(){
 
 function topic(g){
  const f=figs.find(f=>f.key===g.figure);
- main.innerHTML=`<div class="wrap inner">${pageHead(g.title)}
- <div class="topic-layout"><div><div class="intro"><p>${g.intro}</p>${g.key==='lift'?compare():g.key==='airframe'?'<a href="#read/rle185" class="specs"><span>Размах <b>9,12 м</b></span><span>Длина <b>12,13 м</b></span><span>Крыло <b>18,8 м²</b></span></a>':''}</div>
- ${g.key==='limits'?'<a class="secondary full reviewLink" href="#cases">Указатель особых случаев '+I('arrow',17)+'</a>':''}
- <a class="secondary full" href="${searchLink(g.query)}">${I('search',18)} Все упоминания в книгах ${I('arrow',17)}</a>
- <div class="asidefig">${figCard(f)}</div></div>
- <section><h2>Где читать</h2><div class="items">${g.links.map(([id,t,s])=>resultRow(byId.get(id),t,s,g.query)).join('')}</div></section>
+ const qs=questions.filter(q=>q.topic===g.key);
+ const refs=[...new Set(qs.flatMap(q=>q.refs).concat(g.links.map(link=>link[0])))];
+ const booksHere=[...new Set(refs.map(id=>byId.get(id).b))];
+ main.innerHTML=`<div class="wrap inner">${pageHead(g.title,g.category+' · '+g.sub)}
+ <div class="topic-layout"><div><div class="intro"><p>${esc(g.intro)}</p>${g.key==='lift'?compare():''}</div>
+ ${g.key==='restart'?launchMenu(0):''}
+ ${g.key==='record'?'<a href="#method/3" class="secondary">Методика анализа полёта</a>':''}
+ ${f?`<div class="asidefig">${figCard(f)}</div>`:''}
+ <a class="secondary full" href="${searchLink(g.query)}">${I('search',18)} Поиск в книгах ${I('arrow',17)}</a></div>
+ <section><h2>Проверьте себя</h2><div class="studyRows">${qs.map(questionLink).join('')}</div>
+ <h2>Где читать</h2>${booksHere.map(b=>`<h3>${esc(books[b].name)}</h3><div class="trainReadBar">${refs.filter(id=>byId.get(id).b===b).map(id=>`<a class="chip" href="#read/${id}">с. ${byId.get(id).n}</a>`).join('')}</div>`).join('')}</section>
  </div>${foot()}</div>`;
 }
 function resultRow(e,title,s='',q='',kind=''){
@@ -571,7 +571,9 @@ function bookView(b){
  <div>${tag(b)} <span class="sub">${book.count} стр. PDF</span><h2>${book.title}</h2>
  <div class="actions"><a href="#read/${last||b+book.pages[0][0]}" class="primary">${I('book',18)} ${last?'Продолжить':'Читать'}</a>
  <a class="secondary" href="#search?b=${b}">${I('search',18)} Поиск</a>${pdfButton(b)}</div></div></div>
- ${b==='pop'?`<div class="popLinks"><a href="#questions?set=pop" class="secondary">Вопросы и задания ${I('arrow',16)}</a><a href="#questions?set=calc" class="secondary">Расчёты ${I('arrow',16)}</a></div>`:`<a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>`}
+ <div class="popLinks"><a href="#questions?set=${b}" class="secondary">Вопросы по книге ${I('arrow',16)}</a>
+ ${b==='nav'?'<a href="#training" class="secondary">Штурманский тренаж</a>':''}
+ ${!['pop','nav'].includes(b)?`<a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>`:''}</div>
  <div class="note">${book.note}</div><div class="sectionhead"><h2>Оглавление</h2><button class="secondary" data-action="jump">К странице ${I('up',16)}</button></div>
  <div class="toc">${groups.map((c,i)=>`<details ${i===0?'open':''}><summary><span>${c.t}</span><small>${c.n}</small>${I('down',17)}</summary>
  ${c.links.map(x=>`<a href="#read/${b+x.n}${x.section?'?section='+x.section:''}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
@@ -589,7 +591,7 @@ function info(){
  <p>Личная учебная библиотека Л-39. Поиск выполняется на устройстве. Закладки и история остаются в этом браузере.</p>
  ${Object.keys(books).map(b=>`<a class="booklink" href="#book/${b}">${tag(b)} <span>${books[b].title}</span>${I('right',16)}</a>`).join('')}
  <p>Нумерация в читалке соответствует печатным страницам. Номер листа PDF показан отдельно. Один лист может содержать две страницы.</p>
- <p>В РЛЭ и конспекте Попкова использован текст PDF. Остальные книги распознаны по сканам. Поиск может пропустить слова или неверно прочитать обозначения и цифры. Сверяйте фрагменты с изображением страницы.</p>
+ <p>В РЛЭ, «Самолётовождении» и конспекте Попкова использован текст PDF. Остальные книги распознаны по сканам. Поиск может пропустить слова или неверно прочитать обозначения и цифры. Сверяйте фрагменты с изображением страницы.</p>
  <p class="notice">Для самостоятельного изучения. Для реальных полётов используйте действующую утверждённую документацию для конкретного самолёта.</p>
  <small>Обложка создана с помощью ИИ. Схемы в галерее взяты из книг. Читалка использует PDF.js и шрифт Manrope.</small>`);
 }
@@ -640,7 +642,7 @@ function runQuery(){
    <div class="topicgrid two">${guides.slice(0,4).map(topicCard).join('')}</div>`;return;
  }
  if(!ready){
-  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель шести книг…</div>';return;
+  searchControls();out.innerHTML=loadError?`<p>Индекс не загрузился. Проверьте подключение.</p><button class="secondary" data-action="retry">Повторить</button>`:'<div class="loading">Загружаем указатель семи книг…</div>';return;
  }
  if(!$('#options').children.length)searchControls();
  if(worker)worker.postMessage({type:'search',q,id,exact});
@@ -654,7 +656,7 @@ function showResults(){
  const filtered=searchResults.filter(h=>!filter||byId.get(h.id).b===filter);
  const suggestions=exact?[]:related(q).filter(g=>!filter||g.links.some(x=>x[0].startsWith(filter)));
  const g=suggestions[0];
- const match=g?`<a class="best" href="#topic/${g.key}"><div><small>Разбор темы</small><h2>${g.title}</h2><span>${g.sub}</span></div><div class="tinyfig"><img src="${figSrc(g.figure)}" alt=""></div>${I('right',19)}</a>`:'';
+ const match=g?`<a class="best" href="#topic/${g.key}"><div><small>Разбор темы</small><h2>${g.title}</h2><span>${g.sub}</span></div>${I(g.icon,32)}${I('right',19)}</a>`:'';
  let extra=[];
  if(g&&!exact){
   const done=new Set(filtered.map(x=>x.id));
@@ -687,7 +689,7 @@ function snippets(snips){
 }
 async function loadTexts(){
  try{
-  texts=await json('pages');
+  texts=Object.assign(...await Promise.all([json('pages'),json('nav')]));
   if(route==='training')$$('[data-training-topic][open]').forEach(n=>n.refreshTraining?.());
   if(route==='read'&&reading==='text')drawReader();
   try{
@@ -780,9 +782,9 @@ async function drawReader(){
   catch{if(box.isConnected)box.innerHTML=`<div class="empty">Не удалось открыть оригинал. Проверьте подключение или офлайн-загрузку.<p><button class="secondary" data-action="retryread">Повторить</button> ${pdfButton(e.b)}</p></div>`}
  }else{
   const s=texts?.[e.id]?.[0],q=caseAt(e)?.title||params.get('q')||'';
-  box.innerHTML=`<div class="transcript"><div class="notice">${['rle','pop'].includes(e.b)?'Текст из PDF. Таблицы и формулы смотрите в оригинале.':'Текст по скану. Возможны ошибки распознавания. Формулы, числа и обозначения сверяйте с оригиналом.'}</div>
+  box.innerHTML=`<div class="transcript"><div class="notice">${['rle','pop','nav'].includes(e.b)?'Текст из PDF. Таблицы и формулы смотрите в оригинале.':'Текст по скану. Возможны ошибки распознавания. Формулы, числа и обозначения сверяйте с оригиналом.'}</div>
    ${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
-   ${s?s.split('\\n').map(l=>'<p>'+highlight(l,q)+'</p>').join(''):loadError?'Текст недоступен.':texts?'На этом листе нет текста. Перейдите к оригиналу.':'Загружаем текст…'}</div>`;
+   ${s?s.split('\n').map(l=>'<p>'+highlight(l,q)+'</p>').join(''):loadError?'Текст недоступен.':texts?'На этом листе нет текста. Перейдите к оригиналу.':'Загружаем текст…'}</div>`;
   const heading=caseAt(e);
   const target=heading&&$$('p',box).find(node=>fold(node.textContent).includes(fold(heading.title).slice(0,40)));
   if(q)(target||$('mark',box))?.scrollIntoView({block:'center'});
@@ -798,7 +800,7 @@ function readerInfo(){
   <p class="notice">Учебная копия. Сверяйте данные с действующей документацией.</p>`);
 }
 function offlineDialog(){
- const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все шесть книг, поиск и иллюстрации на этом устройстве. Потребуется около 200 МБ.';
+ const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все семь книг, поиск и иллюстрации на этом устройстве. Потребуется около 215 МБ.';
  modal(`<div class="modhead"><h2>Чтение без сети</h2>${btn('close','close','Закрыть')}</div>
  <p>${text}</p>
  ${progress!==null?'<progress max="100" value="'+progress+'"></progress><p id="percent">'+progress+'%</p>':offline?'<button class="secondary" data-action="remove">Удалить офлайн-копии книг</button>':'<button class="primary full" data-action="download">'+I('cloud')+' Сохранить для офлайна</button>'}
@@ -810,7 +812,7 @@ async function getOffline(){
  try{
   await downloadAll(p=>{progress=p;updateOffline();if(dialog.open&&dialog.matches('.offlinebox')){$('progress',dialog).value=p;$('#percent').textContent=p+'%'}});
   offline=await offlineState();if(!offline)throw Error('Проверка загрузки не пройдена.');
-  notify('Все шесть книг сохранены');
+  notify('Все семь книг сохранены');
  }catch(e){notify('Не удалось завершить загрузку');if(dialog.open&&dialog.matches('.offlinebox'))modal(`<div class="modhead"><h2>Загрузка прервана</h2>${btn('close','close','Закрыть')}</div><p>${esc(e.message)} Проверьте сеть и свободное место.</p><button class="secondary" data-action="download">Повторить</button>`)}
  finally{progress=null;updateOffline();if(dialog.open&&dialog.matches('.offlinebox'))offlineDialog()}
 }
@@ -824,7 +826,7 @@ function render(){
  document.title=(Object.hasOwn(studyNames,route)?studyNames[route]:route==='read'?(caseAt(byId.get(key))?.title||byId.get(key).title):route==='book'?books[key].name:route==='topic'?guides.find(g=>g.key===key).title:nav.find(n=>n[0]===route)?.[2]||'Справочник')+' · Л-39 Альбатрос';
  if(route!=='search')pendingRestore=0;
  if(route!=='read'||caseAt(byId.get(key))){angle=0;zoom=1;expanded=false;reading='page'}
- const handlers={home,cases:studyList,questions:studyList,training:trainingView,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
+ const handlers={home,method:methodView,cases:studyList,questions:studyList,training:trainingView,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
  if(Object.hasOwn(handlers,route))handlers[route]();else home();
  window.scrollTo(0,backPos);
  if(route==='search'&&phrase&&backPos)pendingRestore=backPos;

@@ -42,26 +42,34 @@ test('Вопросы ведут на доступные страницы, в т�
  assert.ok(read('files.json').files.includes('study.js'));
 });
 
-test('Карточки Попкова — все группы, номера, условия и источники',()=>{
- const rows=questions.filter(q=>q.kind);
- assert.equal(questions.length,300);
- assert.equal(rows.length,288);
- for(const [kind,count] of Object.entries({exam:35,extra:32,task:19,problem:52,self:25,one:38,two:31,example:49,inline:7})){
-  const group=rows.filter(q=>q.kind===kind);
-  assert.equal(group.length,count,kind);
-  assert.equal(new Set(group.map(x=>x.label)).size,count);
+
+import {lessons} from '../method.js';
+test('Новые вопросы с постоянными номерами, проверяемыми источниками и темами',()=>{
+ assert.ok(questions.length>=100);
+ for(const q of questions){
+  assert.match(q.id,/^[0-9]{3}$/);
+  assert.ok(q.title.endsWith('?')&&q.short.length>25&&q.detail.length>35,q.id);
+  assert.equal(q.label,'№ '+q.id);
  }
- for(const q of rows){
-  assert.ok(q.source===q.refs[0]&&q.top>0&&q.top<1000,q.id);
-  for(const n of q.links)assert.ok(byId.has('pop'+n),q.id);
-  assert.ok(!/[\uE000-\uF8FF]/u.test(q.body));
- }
- const card=id=>rows.find(q=>q.id==='pop-'+id);
- assert.ok(card('exam-15').body.includes('боковым ветром'));
- assert.ok(card('exam-15').refs.includes('pop128'));
- assert.equal(card('extra-4').body.split('•').length,8);
- assert.equal(card('task-4').body.split('•').length,3);
- assert.ok(card('task-19').body.includes('скоростной напор'));
- assert.equal(rows.filter(x=>x.label.startsWith('Расчёт')).length,22);
- assert.ok(read('files.json').files.includes('popkov.js'));
+ assert.equal(new Set(questions.map(x=>x.title)).size,questions.length);
+ for(const g of guides)assert.ok(questions.some(q=>q.topic===g.key),g.key);
+ for(const b in books)assert.ok(questions.some(q=>q.refs.some(id=>byId.get(id).b===b)),b);
+ const files=read('files.json').files;
+ for(const f of ['method.js','bank.js','data/nav.json'])assert.ok(files.includes(f));
+ assert.ok(!files.includes('popkov.js'));
+});
+test('Методика сохраняет девять тем двух листов и списки методов и приёмов',()=>{
+ assert.equal(lessons.length,9);
+ assert.deepEqual(lessons[1][1].slice(1).map(l=>l[1].length),[7,6,3,2]);
+ assert.deepEqual(lessons[6][1].slice(0,3).map(l=>l[1].length),[5,6,5]);
+ assert.match(lessons[8][1].at(-1)[1],/неполное/);
+});
+test('Самолётовождение — 369 страниц, 25 глав и все переходы',()=>{
+ const nav=read('data/nav.json');
+ assert.equal(books.nav.count,369);
+ assert.equal(books.nav.toc.filter(t=>t[2]).length,27);
+ assert.equal(books.nav.pages.length,369);
+ assert.match(nav.nav83[0],/Навигационный треугольник/);
+ for(let i=1;i<=369;i++)assert.ok(nav['nav'+i][0].length);
+ for(const n of [39,63,83,104,144,155,163,285,311,333,345])assert.ok(books.nav.toc.some(t=>t[0]===n),String(n));
 });

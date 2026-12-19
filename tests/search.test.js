@@ -9,15 +9,15 @@ import {sources} from '../pdf.js';
 const file=name=>new URL('../'+name,import.meta.url);
 const read=name=>readFileSync(file(name));
 const data=name=>JSON.parse(read('data/'+name+'.json'));
-const catalog=data('catalog'),pages=data('pages'),figures=data('figures');
+const catalog=data('catalog'),pages={...data('pages'),...data('nav')},figures=data('figures');
 const {list,byId}=entries(catalog,figures);
 const idx=new Index(list,pages);
 const ids=(query,exact=false)=>idx.search(query,exact).map(h=>h.id);
 const topic='коэффициент подъёмной силы';
 
 test('Учтены все листы, кроме пустых листов АО и ОК',()=>{
- assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),1127);
- assert.equal(list.length,1261);
+ assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),1496);
+ assert.equal(list.length,1630);
  assert.equal(byId.size,list.length);
  assert.deepEqual([...byId.keys()].sort(),Object.keys(pages).sort());
  for(const [b,book] of Object.entries(catalog)){
@@ -39,7 +39,7 @@ test('Учтены все листы, кроме пустых листов АО 
  assert.ok(ids('компрессор').includes('air169'));
  assert.ok(!list.some(e=>e.b==='sd'));
 });
-test('16 тем и 502 иллюстрации ведут к существующим страницам',()=>{
+test('25 тем и 502 иллюстрации ведут к существующим страницам',()=>{
  const keys=new Set(figures.map(f=>f.key));
  assert.equal(keys.size,502);
  assert.equal(keys.size,figures.length);
@@ -50,7 +50,7 @@ test('16 тем и 502 иллюстрации ведут к существующ
  assert.ok(pagesWithFigures.size>400);
  const rle=new Set(figures.filter(f=>f.id.startsWith('rle')).map(f=>parseInt(f.num)));
  for(let i=1;i<=73;i++)assert.ok(rle.has(i));
- assert.equal(new Set(guides.map(g=>g.key)).size,16);
+ assert.equal(new Set(guides.map(g=>g.key)).size,25);
  for(const f of figures){
   assert.ok(byId.has(f.id),f.id);
   const [name,start,length]=f.file,[tile,position]=f.tile;
@@ -61,7 +61,7 @@ test('16 тем и 502 иллюстрации ведут к существующ
   assert.ok(position>=0&&position<20&&statSync(file('assets/atlas/'+tile+'.webp')).size>0);
  }
  for(const g of guides){
-  assert.ok(keys.has(g.figure),g.key);
+  if(g.figure)assert.ok(keys.has(g.figure),g.key);
   assert.ok(ids(g.query).length,g.query);
   for(const [id,title,body] of g.links)assert.ok(byId.has(id)&&title&&body,id);
  }
@@ -82,7 +82,7 @@ test('Су, механизация и угол атаки находятся с 
  assert.ok(ids('щелевой эффект').includes('pad15'));
  assert.ok(ids('угол атаки').includes('pad10'));
  assert.equal(related('подъёмная сила')[0].key,'lift');
- assert.deepEqual([...new Set(related(topic)[0].links.map(x=>byId.get(x[0]).b))].sort(),['air','ao','pad','rle']);
+ assert.deepEqual([...new Set(related(topic)[0].links.map(x=>byId.get(x[0]).b))].sort(),['air','ao','pad','pop','rle']);
 });
 test('Точная фраза использует только основной текст страницы',()=>{
  const exact=ids(topic,true);
@@ -104,6 +104,7 @@ test('Запросы по обозначениям, системам и слов
 });
 test('Файлы PDF совпадают с оригиналами после объединения частей',()=>{
  const expected={
+  nav:'dae87b202e2aaf2dba549d5bddcc0336807603665fbe440be2b00f03f003e027',
   pop:'6e5538956b48f212187c8bf6a5a2c3b65ebbfea6dbe961d7ad162bc20d877b2c',
   ao:'f7a57e7a5014ec03d5d99f773d835fb0dcf2a784e531bbd3c3c4eab90b179553',
   pad:'4042085ea89b6805463a84a7f87fd8f19edf9a23f3acca8ccd1b7e76763533fe',
@@ -125,7 +126,7 @@ test('Опись офлайн-режима согласована с текущ�
   assert.ok(!name.includes('..')&&!name.startsWith('/'),name);
   assert.ok(statSync(file(name)).size<25*1024*1024,name);
  }
- for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.flatMap(f=>['assets/atlas/'+f.file[0]+'.bin','assets/atlas/'+f.tile[0]+'.webp']),...guides.map(g=>'assets/figures/'+g.figure+'.webp'),...Object.values(sources).flat().map(x=>'books/'+x)]){
+ for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.flatMap(f=>['assets/atlas/'+f.file[0]+'.bin','assets/atlas/'+f.tile[0]+'.webp']),'bank.js','method.js','guides.js','data/nav.json',...Object.values(sources).flat().map(x=>'books/'+x)]){
   assert.ok(files.includes(base),base);
  }
 });

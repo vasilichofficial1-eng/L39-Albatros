@@ -38,8 +38,8 @@ with sync_playwright() as p:
             block.locator('.trainMath').wait_for()
             assert 'Пример расчёта' in block.inner_text()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-        for category in ('exam','example'):
-            page.goto(url+'#questions/pop-'+category+'-5')
+        for number in ('011','012'):
+            page.goto(url+'#questions/'+number)
             page.wait_for_function("document.querySelectorAll('.paperPart canvas').length===2")
             boxes=page.locator('.paperPart canvas')
             assert boxes.count()==2

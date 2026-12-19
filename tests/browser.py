@@ -44,6 +44,7 @@ def run(browser, url, server):
 
     page.goto(url)
     shown(".shelf")
+    shown('a[href="#book/nav"]')
     for width in (320, 390, 768, 1024, 1440, 390):
         page.set_viewport_size({"width": width, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
@@ -61,7 +62,7 @@ def run(browser, url, server):
     page.select_option("#studygroup", label="Кресла К-93.Л39")
     assert page.locator(".studyRows a").count() == 6
     page.goto(url + "#questions")
-    click('.studyRows a[href="#questions/lift"]')
+    click('.studyRows a[href="#questions/001"]')
     click("#keep")
     assert page.locator("#keep").get_attribute("aria-pressed") == "true"
     click('.answer .studyRows a[href="#read/pad14"]')
@@ -115,7 +116,7 @@ def run(browser, url, server):
     shown('#matches .result a[href*="pad15"]')
     shown('.studyHints a[href^="#questions"]')
     page.goto(url + "#questions?repeat=1")
-    shown('.studyRows a[href="#questions/lift"]')
+    shown('.studyRows a[href="#questions/001"]')
     assert page.locator(".studyRows a").count() == 1
     page.goto(url + "#cases?q=" + quote("помпаж"))
     click(".studyRows a")

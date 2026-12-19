@@ -1,6 +1,6 @@
 // Полные исходные файлы используются и для чтения, и для сохранения.
 const splitBook=(name,n)=>Array.from({length:n},(_,i)=>name+'.part'+String(i).padStart(2,'0'));
-export const sources={rle:['rle.pdf'],pad:splitBook('pad',5),pop:['pop.pdf'],ao:['ao.pdf'],air:splitBook('airframe',23),av:splitBook('av',9)};
+export const sources={nav:splitBook('nav',4),rle:['rle.pdf'],pad:splitBook('pad',5),pop:['pop.pdf'],ao:['ao.pdf'],air:splitBook('airframe',23),av:splitBook('av',9)};
 let current='',pending,task,version=0;
 export async function bytes(book){
  const names=sources[book],parts=[];
