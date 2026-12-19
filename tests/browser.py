@@ -121,6 +121,30 @@ def run(browser, url, server):
     click(".studyRows a")
     shown(".headingMark")
     assert "с. 154 " in page.locator(".rtitle span").inner_text()
+    # Полные изображения и миниатюры доступны после отключения сети.
+    page.goto(url + "#gallery")
+    shown("#figbook")
+    for book, count in (("rle", 77), ("air", 141), ("ao", 128), ("av", 55), ("pad", 101)):
+        page.select_option("#figbook", book)
+        assert f"Найдено {count} из 502" in page.locator(".atlas-count").inner_text()
+        click("#figresults .figcard")
+        shown(".figure-scroll img")
+        action("fignext")
+        shown(".figure-scroll img")
+        action("close")
+    page.fill("#figquery", "Рис. 1.7")
+    assert page.locator("#figresults .figcard").count() == 1
+    page.wait_for_function("""() => {
+        const el = document.querySelector('#figresults .tile img')
+        return el.naturalWidth > 0 && el.parentElement.offsetWidth > 70
+    }""")
+    click("#figresults .figcard")
+    shown(".figure-scroll img")
+    action("figzoom")
+    shown(".figure-scroll.enlarged")
+    click(".viewer .primary")
+    shown("#page canvas")
+    assert page.url.endswith("#read/pad15")
     for page_id in ("ao46", "pad15", "air14", "air28", "av45", "rle204"):
         check_book(page_id)
     page.goto(url + "#saved")

@@ -1,12 +1,12 @@
 // Меняйте REVISION при каждом обновлении и запускайте python3 tests/files.py.
-const REVISION='r3';
+const REVISION='r4';
 const scope=self.registration.scope;
 const prefix='albatros:'+scope+':';
 const name=prefix+REVISION;
 // Переносим сохранённые файлы из прежней версии, кроме заменённых PDF.
 async function install(){
  const keys=await caches.keys();
- const previous=['r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
+ const previous=['r3','r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
  if(previous){
   const old=await caches.open(previous);
   const url=f=>new URL(f,scope).href;
@@ -16,7 +16,7 @@ async function install(){
    if(revision!==REVISION)throw Error('Опись обновления пока недоступна');
    const next=await caches.open(name);
    for(const file of files){
-    const unchanged=/^(books|lib)\//.test(file);
+    const unchanged=/^(books|lib)\//.test(file)||file.startsWith('assets/atlas/');
     const response=unchanged?await old.match(url(file)):file==='files.json'?manifest:await fetch(url(file),{cache:'reload'});
     if(!response)continue;
     if(!response.ok||response.status===206)throw Error('Ошибка обновления '+file);
@@ -29,7 +29,7 @@ async function install(){
 self.addEventListener('install',event=>event.waitUntil(install()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim();
- for(const k of await caches.keys())if(k===prefix+'r1'||k===prefix+'r2')await caches.delete(k);
+ for(const k of await caches.keys())if(['r1','r2','r3'].some(v=>k===prefix+v))await caches.delete(k);
 })()));
 self.addEventListener('fetch',event=>{
  const req=event.request,u=new URL(req.url);

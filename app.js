@@ -88,13 +88,13 @@ function topicCard(g){
  return `<a class="topiccard" href="#topic/${g.key}"><span class="topicicon">${I(g.icon,23)}</span><div><h3>${g.title}</h3><span>${g.sub}</span></div>${I('right',17)}</a>`;
 }
 function figCard(f){
- return `<button type="button" class="figcard" data-action="figure" data-fig="${f.key}"><span class="picture"><img loading="lazy" src="${figSrc(f.key)}" alt=""><span>${I('zoom',17)}</span></span><strong>${f.name}</strong><small>${bname(byId.get(f.id))} · Рис. ${f.num}</small></button>`;
+ return `<button type="button" class="figcard" data-action="figure" data-fig="${f.key}"><span class="picture"><span class="tile"><img loading="lazy" decoding="async" src="./assets/atlas/${f.tile[0]}.webp" style="left:-${f.tile[1]%4*100}%;top:-${Math.floor(f.tile[1]/4)*100}%" alt=""></span><span>${I('zoom',17)}</span></span><strong>${f.name}</strong><small>${bname(byId.get(f.id))} · ${figureRef(f)}</small></button>`;
 }
 function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.2</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.3</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>cases.find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -243,7 +243,7 @@ function home(){
     <section><div class="sectionhead"><h2>Ключевые темы</h2><a href="#topics">Все темы ${I('arrow',17)}</a></div>
     <div class="topicgrid">${guides.slice(0,6).map(topicCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Иллюстрации</h2><a href="#gallery">Все ${figs.length} ${I('arrow',17)}</a></div>
-    <div class="figgrid featured">${figs.slice(0,4).map(figCard).join('')}</div></section>${foot()}
+    <div class="figgrid featured">${['panel','lift','airframe','turbine'].map(k=>figs.find(f=>f.key===k)).map(figCard).join('')}</div></section>${foot()}
   </div>`;
  $('#homeform').onsubmit=e=>{e.preventDefault();goto(searchLink($('#hero-input').value.trim()))};
  $('#hero-input').oninput=e=>{if(!e.isComposing&&e.target.value){goto(searchLink(e.target.value));const x=$('#query');x.focus();x.setSelectionRange(x.value.length,x.value.length)}};
@@ -252,21 +252,105 @@ function topics(){
  main.innerHTML=`<div class="wrap inner">${pageHead('Темы','Подборки по материалам библиотеки с переходами к первоисточникам.')}
  ${studyCards()}<div class="topicgrid">${guides.map(topicCard).join('')}</div>${foot()}</div>`;
 }
+let galleryResults=[],viewerList=[],figureIndex=0,figureURL='';
+const figureRef=f=>f.num.startsWith('Прил.')?f.num.replace('.','. '):'Рис. '+f.num;
 function gallery(){
- const group=params.get('group')||'Все';
- const options=['Все',...new Set(figs.map(f=>f.group))];
- main.innerHTML=`<div class="wrap inner">${pageHead('Иллюстрации','Схемы, фотографии и графики из загруженных изданий.')}
- <div class="chips filters">${options.map(x=>`<a class="chip ${x===group?'chosen':''}" href="#gallery?group=${safe(x)}">${x}</a>`).join('')}</div>
- <div class="figgrid">${figs.filter(f=>group==='Все'||f.group===group).map(figCard).join('')}</div>${foot()}</div>`;
- const chosen=$('.filters .chosen');if(chosen)chosen.parentNode.scrollLeft=Math.max(0,chosen.offsetLeft-42);
+ const options=[...new Set(figs.map(f=>f.group))];
+ const volumes=['rle','pad','air','ao','av'];
+ const size=b=>figs.filter(f=>byId.get(f.id).b===b).length;
+ main.innerHTML=`<div class="wrap inner study atlas">${pageHead('Иллюстрации',figs.length+' изображения из пяти книг')}
+ <form class="searchbar" id="figform" role="search">${I('search',21)}
+ <input id="figquery" type="search" aria-label="Поиск по иллюстрациям" placeholder="Название или номер рисунка" autocomplete="off" maxlength="160" value="${esc(params.get('q')||'')}">
+ <button class="ib" type="button" aria-label="Очистить запрос" id="figclear">${I('close')}</button></form>
+ <div class="studyTools"><select aria-label="Книга" id="figbook"><option value="">Все книги</option>
+ ${volumes.map(b=>`<option value="${b}" ${params.get('b')===b?'selected':''}>${books[b].name} · ${size(b)}</option>`).join('')}</select>
+ <select aria-label="Тема" id="figgroup"><option value="">Все темы</option>
+ ${options.map(x=>`<option ${params.get('group')===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+ <div class="atlas-count"><span role="status"></span><button class="link" id="figreset">Сбросить всё</button></div>
+ <div class="figgrid" id="figresults"></div>
+ <button class="secondary full" id="figmore"></button>
+ <p class="note">В скане «Самолёт и двигатель» после рисунка 47 идёт 49. Гидравлическая схема есть в <a class="link" href="#read/rle189">РЛЭ на с. 189</a>.</p>${foot()}</div>`;
+ const field=$('#figquery'),book=$('#figbook'),group=$('#figgroup'),more=$('#figmore'),grid=$('#figresults');
+ const lookup=figs.map(f=>{
+  const e=byId.get(f.id);
+  const title=fold([f.name,books[e.b].short,books[e.b].name,e.title,e.chapter,f.group].join(' '));
+  return title+' '+title.split(' ').map(stem).join(' ');
+ });
+ let shown=0;
+ function append(n){
+  grid.insertAdjacentHTML('beforeend',galleryResults.slice(shown,shown+n).map(figCard).join(''));
+  shown=Math.min(shown+n,galleryResults.length);
+  more.hidden=shown===galleryResults.length;
+  more.textContent='Показать ещё · '+(galleryResults.length-shown);
+  history.replaceState({...history.state,figCount:shown},'');
+ }
+ function update(change){
+  const q=field.value.trim(),b=book.value,g=group.value;
+  const terms=q.toLowerCase().replace(/^рис(?:унок)?\.?\s*/u,'');
+  const number=terms.match(/^(\d+(?:[.,]\d+)?)([аб]?)$/);
+  const words=fold(terms).split(' ').filter(Boolean);
+  galleryResults=figs.filter((f,i)=>{
+   if((b&&byId.get(f.id).b!==b)||(g&&f.group!==g))return false;
+   if(number)return (number[2]?f.num:f.num.replace(/[аб]$/,''))===terms.replace(',','.');
+   return words.every(w=>lookup[i].includes(w)||lookup[i].includes(stem(w)));
+  });
+  if(change){
+   const url=new URLSearchParams();
+   if(b)url.set('b',b);if(g)url.set('group',g);if(q)url.set('q',q);
+   setURL('#gallery'+(url.toString()?'?'+url:''));
+  }
+  $('.atlas-count span').textContent='Найдено '+galleryResults.length+' из '+figs.length;
+  $('#figreset').hidden=!(b||g||q);
+  $('#figclear').hidden=!field.value;
+  grid.innerHTML=galleryResults.length?'':'<p class="note">Измените запрос или сбросьте фильтры.</p>';
+  shown=0;append(change?40:Math.max(40,history.state?.figCount||0));
+ }
+ more.onclick=()=>append(40);
+ field.oninput=book.onchange=group.onchange=()=>update(true);
+ $('#figform').onsubmit=e=>{e.preventDefault();field.blur()};
+ $('#figclear').onclick=()=>{field.value='';update(true);field.focus()};
+ $('#figreset').onclick=()=>{field.value=book.value=group.value='';update(true)};
+ update(false);
 }
+function releaseFigure(){
+ if(figureURL)URL.revokeObjectURL(figureURL);
+ figureURL='';
+}
+dialog.addEventListener('close',releaseFigure);
 function showFigure(f){
  if(!f)return;
- const e=byId.get(f.id);
- modal(`<div class="modhead"><div>${label(e)} <span class="sub"> · Рис. ${f.num}</span><h2>${f.name}</h2></div>${btn('close','close','Закрыть')}</div>
-  <div class="figure-scroll"><img src="${figSrc(f.key)}" alt="${f.name}" data-action="figzoom"></div>
-  <div class="modfoot">${btn('figzoom','zoom','Увеличить или уменьшить')}${saveBtn(e.id)}<a class="primary" href="#read/${f.id}">В книге ${I('arrow',18)}</a></div>`,'viewer');
+ viewerList=route==='gallery'?galleryResults:figs.filter(x=>byId.get(x.id).b===byId.get(f.id).b);
+ openFigure(viewerList.indexOf(f));
 }
+async function openFigure(index){
+ if(index<0||index>=viewerList.length)return;
+ figureIndex=index;
+ const f=viewerList[index],e=byId.get(f.id);
+ releaseFigure();
+ modal(`<div class="modhead"><div>${label(e)} <span class="sub"> · ${figureRef(f)}</span><h2>${esc(f.name)}</h2></div>${btn('close','close','Закрыть')}</div>
+  <div class="figure-scroll"><span class="sub">Загрузка…</span></div>
+  <div class="figure-nav">${btn('figprev','left','Предыдущая иллюстрация','ib',index?'':'disabled')}<span>${index+1} из ${viewerList.length}</span>${btn('fignext','right','Следующая иллюстрация','ib',index+1<viewerList.length?'':'disabled')}</div>
+  <div class="modfoot">${btn('figzoom','zoom','Увеличить или уменьшить')}${saveBtn(e.id)}<a class="primary" href="#read/${f.id}">В книге ${I('arrow',18)}</a></div>`,'viewer');
+ const pane=$('.figure-scroll'),[pack,start,length]=f.file;
+ try{
+  const result=await fetch('./assets/atlas/'+pack+'.bin');
+  if(!result.ok)throw Error('HTTP '+result.status);
+  const blob=(await result.blob()).slice(start,start+length,'image/webp');
+  if(!pane.isConnected||!dialog.open)return;
+  const img=new Image();
+  img.src=figureURL=URL.createObjectURL(blob);
+  img.alt=f.name;img.dataset.action='figzoom';
+  await img.decode();pane.replaceChildren(img);
+ }catch{
+  pane.innerHTML='<span class="sub">Изображение недоступно. Откройте страницу в книге.</span>';
+ }
+}
+dialog.addEventListener('keydown',evt=>{
+ if(!$('.figure-scroll'))return;
+ if(evt.key==='ArrowRight'||evt.key==='ArrowLeft'){
+  evt.preventDefault();openFigure(figureIndex+(evt.key==='ArrowRight'?1:-1));
+ }
+});
 const configs=[
  ['Полётная','1,31',65.5,'Закрылки убраны (0°), шасси убрано. Это исходная кривая для сравнения.'],
  ['Взлётная-1','1,63',81.5,'Закрылки отклонены на 25°, шасси выпущено. Максимум Су на 0,32 выше, чем в полётной конфигурации.'],
@@ -319,6 +403,7 @@ function bookView(b){
  <div>${tag(b)} <span class="sub">${book.count} стр. PDF</span><h2>${book.title}</h2>
  <div class="actions"><a href="#read/${last||b+book.pages[0][0]}" class="primary">${I('book',18)} ${last?'Продолжить':'Читать'}</a>
  <a class="secondary" href="#search?b=${b}">${I('search',18)} Поиск</a>${pdfButton(b)}</div></div></div>
+ <a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>
  <div class="note">${book.note}</div><div class="sectionhead"><h2>Оглавление</h2><button class="secondary" data-action="jump">К странице ${I('up',16)}</button></div>
  <div class="toc">${groups.map((c,i)=>`<details ${i===0?'open':''}><summary><span>${c.t}</span><small>${c.n}</small>${I('down',17)}</summary>
  ${c.links.map(x=>`<a href="#read/${b+x.n}${x.section?'?section='+x.section:''}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
@@ -545,7 +630,7 @@ function readerInfo(){
   <p class="notice">Учебная копия. Сверяйте данные с действующей документацией.</p>`);
 }
 function offlineDialog(){
- const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все пять книг, поиск и иллюстрации на этом устройстве. Потребуется около 145 МБ.';
+ const text=progress!==null?'Загружаем материалы. Не закрывайте приложение до завершения.':offline?'Книги, поиск и иллюстрации доступны без сети на этом устройстве.':'Сохраните все пять книг, поиск и иллюстрации на этом устройстве. Потребуется около 200 МБ.';
  modal(`<div class="modhead"><h2>Чтение без сети</h2>${btn('close','close','Закрыть')}</div>
  <p>${text}</p>
  ${progress!==null?'<progress max="100" value="'+progress+'"></progress><p id="percent">'+progress+'%</p>':offline?'<button class="secondary" data-action="remove">Удалить офлайн-копии книг</button>':'<button class="primary full" data-action="download">'+I('cloud')+' Сохранить для офлайна</button>'}
@@ -588,6 +673,8 @@ async function perform(node){
    $$('.barlist button').forEach(button=>button.setAttribute('aria-pressed',String(node===button)));
    $('#config-body').textContent=configs[Number(node.dataset.number)][3];break;
   case 'figure':showFigure(figs.find(f=>f.key===node.dataset.fig));break;
+  case 'figprev':openFigure(figureIndex-1);break;
+  case 'fignext':openFigure(figureIndex+1);break;
   case 'figzoom':$('.figure-scroll').classList.toggle('enlarged');break;
   case 'clearhistory':historyList=[];put('history',[]);showSaved();break;
   case 'clearqueries':recent=[];put('queries',[]);runQuery();break;
@@ -636,7 +723,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{
  if(dialog.open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
- if(e.key==='/'){e.preventDefault();if($('#studyquery'))return $('#studyquery').focus();if(route!=='search')goto('#search');$('#query')?.focus()}
+ if(e.key==='/'){e.preventDefault();if($('#figquery'))return $('#figquery').focus();if($('#studyquery'))return $('#studyquery').focus();if(route!=='search')goto('#search');$('#query')?.focus()}
  if(route==='read'&&['ArrowRight','ArrowLeft'].includes(e.key))turnPage(e.key==='ArrowRight'?1:-1);
  if(e.key==='Escape'&&route!=='home')back()
 });

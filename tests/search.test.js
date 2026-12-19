@@ -39,13 +39,26 @@ test('Учтены все листы, кроме известного повто
  assert.ok(ids('компрессор').includes('air169'));
  assert.ok(!list.some(e=>e.b==='sd'));
 });
-test('16 тем и 34 иллюстрации ведут к существующим страницам',()=>{
+test('16 тем и 502 иллюстрации ведут к существующим страницам',()=>{
  const keys=new Set(figures.map(f=>f.key));
- assert.equal(keys.size,34);
+ assert.equal(keys.size,502);
+ assert.equal(keys.size,figures.length);
+ const counts={rle:77,pad:101,air:141,ao:128,av:55};
+ const packs=new Map();
+ for(const [b,n] of Object.entries(counts))assert.equal(figures.filter(f=>byId.get(f.id)?.b===b).length,n);
+ const pagesWithFigures=new Set(figures.map(f=>f.id));
+ assert.ok(pagesWithFigures.size>400);
+ const rle=new Set(figures.filter(f=>f.id.startsWith('rle')).map(f=>parseInt(f.num)));
+ for(let i=1;i<=73;i++)assert.ok(rle.has(i));
  assert.equal(new Set(guides.map(g=>g.key)).size,16);
  for(const f of figures){
   assert.ok(byId.has(f.id),f.id);
-  assert.equal(read('assets/figures/'+f.key+'.webp').subarray(8,12).toString(),'WEBP');
+  const [name,start,length]=f.file,[tile,position]=f.tile;
+  if(!packs.has(name))packs.set(name,read('assets/atlas/'+name+'.bin'));
+  const bytes=packs.get(name).subarray(start,start+length);
+  assert.equal(bytes.subarray(8,12).toString(),'WEBP',f.key);
+  assert.equal(bytes.readUInt32LE(4)+8,length,f.key);
+  assert.ok(position>=0&&position<20&&statSync(file('assets/atlas/'+tile+'.webp')).size>0);
  }
  for(const g of guides){
   assert.ok(keys.has(g.figure),g.key);
@@ -111,7 +124,7 @@ test('Опись офлайн-режима согласована с текущ�
   assert.ok(!name.includes('..')&&!name.startsWith('/'),name);
   assert.ok(statSync(file(name)).size<25*1024*1024,name);
  }
- for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.map(f=>'assets/figures/'+f.key+'.webp'),...Object.values(sources).flat().map(x=>'books/'+x)]){
+ for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.flatMap(f=>['assets/atlas/'+f.file[0]+'.bin','assets/atlas/'+f.tile[0]+'.webp']),...guides.map(g=>'assets/figures/'+g.figure+'.webp'),...Object.values(sources).flat().map(x=>'books/'+x)]){
   assert.ok(files.includes(base),base);
  }
 });
