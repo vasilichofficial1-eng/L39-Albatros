@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {sources} from '../pdf.js';
+
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const {files,revision}=JSON.parse(read('files.json'));
+const scope='https://example.org/L39-Albatros/';
+const prefix='albatros:'+scope+':';
+
+for(const saved of [true,false])test('Переход с 1.3, офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
+ const events={},storage=new Map(),old=prefix+'r4',current=prefix+revision;
+ const caches={
+  keys:async()=>[...storage.keys()],
+  delete:async k=>storage.delete(k),
+  open:async k=>{
+   if(!storage.has(k))storage.set(k,new Map());
+   const m=storage.get(k);
+   return {match:async u=>m.get(u),put:async(u,r)=>m.set(u,r)};
+  }
+ };
+ const before=await caches.open(old);
+ for(const p of ['index.html','books/pad.pdf','assets/atlas/pad0.bin','data/pages.json','data/catalog.json','books/ao.pdf']){
+  if(saved||!p.startsWith('books/'))await before.put(scope+p,new Response('old'));
+ }
+ const self={registration:{scope},clients:{claim:async()=>{}},skipWaiting:async()=>{},
+  addEventListener:(name,fn)=>events[name]=fn};
+ const fetch=async u=>new Response(u===scope+'files.json'?read('files.json'):'new');
+ runInNewContext(read('sw.js'),{self,caches,fetch,URL});
+ for(const name of ['install','activate']){
+  let done;
+  events[name]({waitUntil:p=>done=p});
+  await done;
+ }
+ assert.deepEqual(await caches.keys(),[current]);
+ const after=await caches.open(current);
+ assert.equal(await after.match(scope+'books/pad.pdf'),undefined);
+ for(const p of files)assert.equal(!!await after.match(scope+p),saved||!p.startsWith('books/'),p);
+ for(const p of ['data/catalog.json','data/pages.json','assets/atlas/pad0.bin','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
+ if(saved){
+  for(const name of sources.pad)assert.equal(await (await after.match(scope+'books/'+name)).text(),'new');
+  assert.equal(await (await after.match(scope+'books/ao.pdf')).text(),'old');
+ }
+});

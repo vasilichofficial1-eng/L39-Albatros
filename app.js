@@ -94,7 +94,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.3</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.4</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={cases:'Особые случаи в полёте',questions:'Актуальные вопросы'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>cases.find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -238,7 +238,7 @@ function home(){
   <form class="searchbar" id="homeform" role="search">${I('search',23)}<input type="search" id="hero-input" name="q" placeholder="Поиск по всем книгам" aria-label="Поиск по всем книгам" autocomplete="off" enterkeyhint="search"><kbd>/</kbd><button aria-label="Найти">${I('arrow',23)}</button></form>
   <div class="chips quick">${chipLinks(variants)}</div></div></section>
   <div class="wrap content">${studyCards()}${recentPage()}
-    <section><div class="sectionhead"><h2>Библиотека</h2><span>5 книг <i></i>881 стр. PDF</span></div>
+    <section><div class="sectionhead"><h2>Библиотека</h2><span>5 книг <i></i>${Object.values(books).reduce((sum,b)=>sum+b.count,0).toLocaleString('ru-RU')} стр. PDF</span></div>
     <div class="shelf">${['rle','pad','air','ao','av'].map(bookCard).join('')}</div></section>
     <section><div class="sectionhead"><h2>Ключевые темы</h2><a href="#topics">Все темы ${I('arrow',17)}</a></div>
     <div class="topicgrid">${guides.slice(0,6).map(topicCard).join('')}</div></section>
@@ -273,7 +273,7 @@ function gallery(){
  const field=$('#figquery'),book=$('#figbook'),group=$('#figgroup'),more=$('#figmore'),grid=$('#figresults');
  const lookup=figs.map(f=>{
   const e=byId.get(f.id);
-  const title=fold([f.name,books[e.b].short,books[e.b].name,e.title,e.chapter,f.group].join(' '));
+  const title=fold([f.name,f.num.startsWith("Прил.")?"приложение "+f.num.slice(5)+" "+figureRef(f):"",books[e.b].short,books[e.b].name,e.title,e.chapter,f.group].join(' '));
   return title+' '+title.split(' ').map(stem).join(' ');
  });
  let shown=0;
@@ -548,13 +548,12 @@ function jump(b,e){
  type.onchange=()=>{
    hint.textContent=type.value==='file'?'Листы 1–'+book.count:'Страницы '+pages[0][0]+'–'+pages.at(-1)[0];
    input.value=type.value==='file'?e?.f||1:e?.n||pages[0][0];input.select()
- };if(e&&expanded&&reading!=='text'&&['pad','ao'].includes(b))type.value='file';type.onchange();
+ };if(e&&expanded&&reading!=='text'&&b==='ao')type.value='file';type.onchange();
  $('#jumpform').onsubmit=evt=>{
   evt.preventDefault();const n=Number(input.value),pdf=type.value==='file';
   let row=pages.find(([z,f,s])=>pdf?f===n:z===n||(s===2&&z+1===n));
-  if(pdf&&b==='pad'&&n===61)row=pages.find(r=>r[1]===60);
   if(!row){hint.textContent=pdf&&b==='ao'&&n===137?'В исходном PDF лист 137 пуст.':'Этого номера нет в загруженной книге.';return}
-  dialog.close();expanded=pdf&&['pad','ao'].includes(b);goto(linkTo(b+row[0],params.get('q')),route==='read');
+  dialog.close();expanded=pdf&&b==='ao';goto(linkTo(b+row[0],params.get('q')),route==='read');
  };
 }
 function reader(e){
@@ -575,7 +574,7 @@ function reader(e){
 }
 function adjacent(e,direction){
  const {pages,count}=books[e.b];
- if(!expanded||reading==='text')return pages[pages.findIndex(r=>r[0]===e.n)+direction];
+ if(e.b!=='ao'||!expanded||reading==='text')return pages[pages.findIndex(r=>r[0]===e.n)+direction];
  for(let f=e.f+direction;f>0&&f<=count;f+=direction){
   const first=pages.find(r=>r[1]===f);
   if(first)return first;
@@ -601,7 +600,7 @@ async function drawReader(){
  $('.rfoot [data-action=prev]').disabled=!adjacent(e,-1);
  $('.rfoot [data-action=next]').disabled=!adjacent(e,1);
  const pages=books[e.b].pages;
- const pagesLabel=expanded&&!isText&&['pad','ao'].includes(e.b)?'Лист PDF '+e.f+' <small>из '+books[e.b].count+'</small>':'с. '+e.n+(e.side===2?'–'+(e.n+1):'')+' <small>из '+pages.at(-1)[0]+'</small>';
+ const pagesLabel=expanded&&!isText&&e.b==='ao'?'Лист PDF '+e.f+' <small>из '+books[e.b].count+'</small>':'с. '+e.n+(e.side===2?'–'+(e.n+1):'')+' <small>из '+pages.at(-1)[0]+'</small>';
  $('.rfoot [data-action=jump]').innerHTML=I('book',17)+' '+pagesLabel+I('down',16);
  $('.rbar [data-action=rotate]').hidden=isText;
  $$('.rbar .mode').forEach(n=>n.classList.toggle('on',n.dataset.action===reading));
@@ -625,7 +624,7 @@ function readerInfo(){
  modal(`<div class="modhead"><div>${tag(e.b)}<h2>${books[e.b].title}</h2></div>${btn('close','close','Закрыть')}</div>
   <p>${storagePage(e)} из ${books[e.b].count}</p>
   <p>${books[e.b].note}</p>${e.figs.length?'<div class="figgrid two">'+e.figs.map(figCard).join('')+'</div>':''}
-  <div class="actions">${['pad','ao'].includes(e.b)?'<button class="secondary" data-action="spread">'+(expanded?'Одна страница':'Весь разворот')+'</button>':''}${pdfButton(e.b)}
+  <div class="actions">${e.b==='ao'?'<button class="secondary" data-action="spread">'+(expanded?'Одна страница':'Весь разворот')+'</button>':''}${pdfButton(e.b)}
   <a class="secondary" href="#search?b=${e.b}">${I('search',17)} В книге</a></div>
   <p class="notice">Учебная копия. Сверяйте данные с действующей документацией.</p>`);
 }
@@ -697,7 +696,7 @@ async function perform(node){
    try{
     const u=await fileURL(b);
     const n=route==='read'?byId.get(key).f:1;
-    modal(`<div class="modhead"><h2>${books[b].name}</h2>${btn('close','close','Закрыть')}</div><p>Полный исходный файл, ${count(books[b].count)}.</p><div class="actions"><a href="${u}#page=${n}" class="primary" target="_blank" rel="noopener">Открыть PDF ${I('up',17)}</a><a href="${u}" class="secondary" download="L39-${b}.pdf">Скачать ${I('download',16)}</a></div>`);
+    modal(`<div class="modhead"><h2>${books[b].name}</h2>${btn('close','close','Закрыть')}</div><p>Полный исходный файл, ${count(books[b].count)}.</p><div class="actions"><a href="${u}#page=${n}" class="primary" target="_blank" rel="noopener">Открыть PDF ${I('up',17)}</a><a href="${u}" class="secondary" download="L39-${b==='pad'?'Aerodinamika-1985':b}.pdf">Скачать ${I('download',16)}</a></div>`);
    }catch{notify('Файл недоступен. Проверьте соединение.')}
    finally{node.disabled=false;node.innerHTML=orig}
    break;

@@ -1,6 +1,6 @@
 // Полные исходные файлы используются и для чтения, и для сохранения.
 const splitBook=(name,n)=>Array.from({length:n},(_,i)=>name+'.part'+String(i).padStart(2,'0'));
-export const sources={rle:['rle.pdf'],pad:['pad.pdf'],ao:['ao.pdf'],air:splitBook('airframe',23),av:splitBook('av',9)};
+export const sources={rle:['rle.pdf'],pad:splitBook('pad',5),ao:['ao.pdf'],air:splitBook('airframe',23),av:splitBook('av',9)};
 let current='',pending,task,version=0;
 export async function bytes(book){
  const names=sources[book],parts=[];
@@ -24,7 +24,7 @@ async function documentFor(b){
    if(prev){try{const old=await prev;await old.destroy()}catch{}}
    const [pdf,data]=await Promise.all([import('./lib/pdf.min.js'),bytes(b)]);
    pdf.GlobalWorkerOptions.workerSrc=new URL('./lib/pdf.worker.min.js',import.meta.url).href;
-   return pdf.getDocument({data,isEvalSupported:false,useWasm:false,useWorkerFetch:false,enableXfa:false}).promise;
+   return pdf.getDocument({data,isEvalSupported:false,useWasm:true,wasmUrl:new URL('./lib/',import.meta.url).href,useWorkerFetch:true,enableXfa:false}).promise;
  })();
  pending=request;
  try{return await request}catch(e){if(pending===request)pending=null;throw e}
@@ -39,17 +39,8 @@ export async function renderPage(box,entry,spread=false,rotation=0){
  if(seq!==version||!box.isConnected)return;
  const natural=page.getViewport({scale:1});
  let x=0,y=0,w=natural.width,h=natural.height;
- if(['ao','pad'].includes(entry.b)){
-  const img=(await page.getViewport({scale:1}));
-  if(entry.b==='ao'){
-   if(!spread){
-    x=entry.side?455:24;y=24;w=entry.side?370:362;h=548;
-   }
-  }else if(entry.side===2){x=0;y=24;w=img.width;h=794}
-  else{
-   y=197.87;h=446.25;w=img.width;
-   if(!spread){x=entry.side?img.width*.45:0;w=img.width*.55}
-  }
+ if(entry.b==='ao'&&!spread){
+  x=entry.side?455:24;y=24;w=entry.side?370:362;h=548;
  }
  const scale=Math.min(12,Math.max(1.7,1550/w),2350/h);
  const viewport=page.getViewport({scale});

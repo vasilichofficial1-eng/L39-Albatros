@@ -147,6 +147,24 @@ def run(browser, url, server):
     assert page.url.endswith("#read/pad15")
     for page_id in ("ao46", "pad15", "air14", "air28", "av45", "rle204"):
         check_book(page_id)
+    for n in (1, 4, 5, 26, 61, 100, 122, 123, 238, 239, 240, 241, 248):
+        check_book("pad" + str(n))
+        assert f"PDF {n}" in page.locator(".rtitle span").inner_text()
+        assert page.locator("#page canvas").evaluate("""c=>{
+            const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+            let dark=0;
+            for(let i=0;i<a.length;i+=40)if(a[i]<140)dark++;
+            return dark>c.width*c.height*0.00015;
+        }"""), n
+    action("readmore")
+    assert page.locator('[data-action="spread"]').count()==0
+    action("close")
+    click('.rfoot [data-action="jump"]')
+    page.select_option("#type","file")
+    page.fill("#number","61")
+    click("#jumpform button[type=submit]")
+    shown("#page canvas")
+    assert page.url.endswith("#read/pad61")
     page.goto(url + "#saved")
     shown(".result .checked")
     assert not errors, errors

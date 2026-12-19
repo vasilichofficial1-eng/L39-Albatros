@@ -15,15 +15,15 @@ const idx=new Index(list,pages);
 const ids=(query,exact=false)=>idx.search(query,exact).map(h=>h.id);
 const topic='коэффициент подъёмной силы';
 
-test('Учтены все листы, кроме известного повтора и пустого листа',()=>{
- assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),881);
- assert.equal(list.length,1134);
+test('Учтены все листы, кроме пустого листа АО',()=>{
+ assert.equal(Object.values(catalog).reduce((n,b)=>n+b.count,0),1009);
+ assert.equal(list.length,1144);
  assert.equal(byId.size,list.length);
  assert.deepEqual([...byId.keys()].sort(),Object.keys(pages).sort());
  for(const [b,book] of Object.entries(catalog)){
   const numbers=new Set(book.pages.map(r=>r[1]));
   const missing=Array.from({length:book.count},(_,i)=>i+1).filter(n=>!numbers.has(n));
-  assert.deepEqual(missing,({pad:[61],ao:[137]})[b]||[]);
+  assert.deepEqual(missing,({ao:[137]})[b]||[]);
   for(const [n] of book.toc)assert.ok(byId.has(b+n),'Оглавление '+b+n);
   for(const [n,f,side] of book.pages){
    assert.ok(f>0&&f<=book.count&&[0,1,2].includes(side));
@@ -105,7 +105,7 @@ test('Запросы по обозначениям, системам и слов
 test('Файлы PDF совпадают с оригиналами после объединения частей',()=>{
  const expected={
   ao:'f7a57e7a5014ec03d5d99f773d835fb0dcf2a784e531bbd3c3c4eab90b179553',
-  pad:'d3bb66b9bfc8f3c03acecb9f608aaa3b5ca64ebda77d678b4b0c491cf562a262',
+  pad:'4042085ea89b6805463a84a7f87fd8f19edf9a23f3acca8ccd1b7e76763533fe',
   rle:'678e279259bea133b30d69c4368bac1f689bcb0d752a0714e8cea6a5dd38261f',
   air:'79a6b68bc21a0cb892049f595cb880688b13e9bedf377f0b095667bfa9af3b5e',
   av:'3d4ab8a7cee32141be4e5b77ead7b0677833ecb895dcfe0fa89efdc2125349b0'
@@ -127,4 +127,16 @@ test('Опись офлайн-режима согласована с текущ�
  for(const base of ['index.html','app.js','style.css','worker.js','files.json','lib/pdf.worker.min.js','data/pages.json','data/catalog.json','data/figures.json',...figures.flatMap(f=>['assets/atlas/'+f.file[0]+'.bin','assets/atlas/'+f.tile[0]+'.webp']),...guides.map(g=>'assets/figures/'+g.figure+'.webp'),...Object.values(sources).flat().map(x=>'books/'+x)]){
   assert.ok(files.includes(base),base);
  }
+});
+
+test('ПАД 1985 — все страницы, введение и приложения',()=>{
+ assert.deepEqual(catalog.pad.pages,Array.from({length:248},(_,i)=>[i+1,i+1,0]));
+ assert.ok(ids('Практическая аэродинамика',true).includes('pad4'));
+ assert.ok(ids('первые и вторые режимы',true).includes('pad100'));
+ assert.ok(ids('ПРИНЯТЫЕ СОКРАЩЕНИЯ',true).includes('pad3'));
+ assert.equal(catalog.pad.toc.filter(t=>/^\d+\.\d+\./.test(t[1])).length,73);
+ assert.equal(figures.filter(f=>f.id==='pad92').length,2);
+ for(let i=1;i<=4;i++)assert.equal(figures.find(f=>f.key==='pad-s'+i).id,'pad'+(237+i));
+ const {files}=JSON.parse(read('files.json'));
+ for(const codec of ['openjpeg','jbig2'])assert.ok(files.includes('lib/'+codec+'.wasm'));
 });

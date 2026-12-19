@@ -8,7 +8,7 @@ allowed = {
     "assets": {".bin", ".webp", ".png", ".svg", ".woff2"},
     "books": {".pdf"} | {f".part{i:02}" for i in range(100)},
     "data": {".json"},
-    "lib": {".js"},
+    "lib": {".js", ".wasm"},
 }
 files = {"index.html", "style.css", "manifest.webmanifest", "files.json"}
 files.update(p.name for p in root.glob("*.js") if p.name != "sw.js")
