@@ -38,7 +38,7 @@ test('Все четыре привода остаются на исходных 
 
 test('Снимки покрывают все зоны, обе части оси и детальный участок у приводов',()=>{
  const tiles=tilePlan(view);
- assert.equal(tiles.length,126);
+ assert.equal(tiles.length,196);
  assert.equal(new Set(tiles.map(t=>t.url)).size,tiles.length);
  const covered=([x,y],z)=>tiles.some(t=>t.z===z&&x>=t.left&&x<=t.left+t.span&&y<=t.top&&y>=t.top-t.span);
  for(const z of profile.zones)for(const v of outline(z,profile.center)){
@@ -85,13 +85,13 @@ test('Неполный комплект, повтор пропуска и зап
  let last;
  const bg=satellite(view,()=>{},state=>{last=state;if(!state.running)first.resolve()},s.signal);
  bg.start();await first.promise;
- assert.equal(last.saved,125);
+ assert.equal(last.saved,195);
  await bg.retry();
- assert.deepEqual(last,{seen:126,saved:126,total:126,running:false});
- assert.equal(attempts,127);s.abort();
+ assert.deepEqual(last,{seen:196,saved:196,total:196,running:false});
+ assert.equal(attempts,197);s.abort();
  stubs.navigator.onLine=false;
  const next=Promise.withResolvers(),c=new AbortController();
  satellite(view,()=>{},state=>{if(!state.running)next.resolve(state)},c.signal).start();
- assert.deepEqual(await next.promise,{seen:126,saved:126,total:126,running:false});
- assert.equal(attempts,127);c.abort();
+ assert.deepEqual(await next.promise,{seen:196,saved:196,total:196,running:false});
+ assert.equal(attempts,197);c.abort();
 });

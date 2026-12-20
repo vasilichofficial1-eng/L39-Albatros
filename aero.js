@@ -1,5 +1,7 @@
 import {validate,geographic,outline,norm,project,radial,polar} from './aero-geo.js';
 import {chart} from './aero-map.js';
+import {toolsBar,turnCard,bindApproaches} from './aero-approaches.js';
+import {townSearch,bindTownSearch} from './aero-places.js';
 import {fieldCard,bar,sources,bindLayers} from './aero-layers.js';
 import {inspect} from './aero-review.js';
 import {positionPanel,positionUI,followUI} from './aero-position.js';
@@ -119,6 +121,7 @@ export function mountAero(main,esc){
       <div class="an-zoom"><button type="button" aria-label="Приблизить" data-nav="in">+</button><button type="button" aria-label="Отдалить" data-nav="out">−</button></div>
       <button type="button" data-nav="all" class="an-btn">Обзор</button></div>
      ${bar}
+     ${toolsBar}
      ${followUI}
      <div class="an-canvas"><canvas aria-label="Карта пилотажных зон. Выбрать зону можно кнопками в списке."></canvas>
      </div>
@@ -129,6 +132,8 @@ export function mountAero(main,esc){
     ${positionUI}
    </div>
    <aside class="an-side">
+    <div class="an-turn-slot"></div>
+    <div class="an-town-slot"></div>
     <div class="an-field-slot"></div>
     <section class="an-list"><div class="an-flex"><h2>Пилотажные зоны</h2><span>${list.length}</span></div>
      <div class="an-chips">${list.map(z=>`<button type="button" aria-pressed="false" aria-label="Зона №${z.id}" data-zone="${z.id}">${z.id}${z.approxCut?'<i>*</i>':''}</button>`).join('')}</div>
@@ -140,12 +145,32 @@ export function mountAero(main,esc){
      <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
      <p>«Включить позицию» закрепляет самолёт в центре. Карта поворачивается по направлению движения. Кнопка «Путь вверх» переключает ориентацию. Для перемещения карты отключите «Самолёт в центре». «Демо» показывает вымышленные данные без обращения к геопозиции.</p>
      <p>ПУ — истинный путевой угол по данным устройства. Курс носа может отличаться из-за сноса. V — скорость относительно земли. H — высота над эллипсоидом WGS 84. Отсчёт высот выхода не задан. Сравнивать их с H напрямую нельзя. При отсутствии направления карта ориентируется на север, самолёт выделяется серым цветом и знаком вопроса. Прочерк означает отсутствие данных. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
-     <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не передаёт трек поставщику снимков. Спутниковый фон загружается для фиксированного района. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
+     <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не передаёт трек поставщику снимков. Базовые снимки сохраняются для фиксированного района. При ручном увеличении со связью загружаются более детальные фрагменты видимой области. При привязке к устройству используются только сохранённые фрагменты. Откройте нужные места заранее. Галочка «Офлайн» относится к базовому комплекту. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
     </details>
    </aside></div>`;
   const reset=el('[data-nav="reset"]'),out=el('.an-measure'),detail=el('.an-detail');
   const map=chart(el('canvas'),p,select,measure,sub.signal,
-   status=>layers?.status(status),(url,on)=>layers?.move(url,on));
+   status=>layers?.status(status),(url,on,info)=>layers?.move(url,on,info),openTurn);
+  const site=!!map.field.length;
+  el('.an-turn-slot').innerHTML=turnCard(map.turns);
+  el('.an-town-slot').innerHTML=townSearch(map.spots,site);
+  const turnState=bindApproaches(body,map,openTurn,()=>select(null));
+  function toBoard(){
+   if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
+  }
+  function openTurn(id){
+   select(null);map.approach(id);turnState(id);
+   el('[data-layer="line"]').setAttribute('aria-pressed','true');
+   el('.an-title').textContent=id?'Заход Т'+id:'Заходы';
+   toBoard();
+  }
+  bindTownSearch(body,map.spots,place=>{
+   select(null);map.place(place);
+   el('[data-overlay="towns"]').setAttribute('aria-pressed','true');
+   el('.an-title').textContent=place.name;
+   out.innerHTML=`<b>${esc(place.name)}</b><small>${coord(place.coord,5)}</small>`;
+   toBoard();
+  });
   el('.an-field-slot').innerHTML=fieldCard(map.field);
   layers=bindLayers(body,map,focus,status=>{pack=status;syncOffline()},sub.signal);
   function focus(i){
@@ -167,7 +192,7 @@ export function mountAero(main,esc){
    if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
   };
   function select(z){
-   map.select(z);layers.side(null);measure();
+   map.select(z);layers.side(null);turnState(null);measure();
    el('.an-title').textContent=z?'Зона №'+z.id:'Все зоны';
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
    if(!z){

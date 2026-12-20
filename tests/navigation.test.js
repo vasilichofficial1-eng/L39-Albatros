@@ -11,7 +11,7 @@ const data=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',imp
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
 test('Девять заданных центров и высот, включая переход через север',()=>{
  assert.deepEqual(data.zones.map(z=>[z.exitM,...z.target]),[
-  [1200,45,37],[1500,57,57],[1800,85,40],[2100,120,45],[2400,163,30],
+  [1200,45,37],[1500,57,57],[1800,85,40],[2100,120,40],[2400,163,30],
   [1500,206,30],[1800,250,40],[2100,285,40],[1500,355,22]
  ]);
  for(const zone of data.zones){

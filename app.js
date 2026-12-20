@@ -97,7 +97,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.14</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.15</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={aero:'Аэронавигатор',method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -106,7 +106,7 @@ function studyCards(){
  const icon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
  return `<nav class="studyCards" aria-label="Учебные разделы">
   <a href="#aero"><span>${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Zm4 5-2 7-6 3 2-7 6-3Zm-6 3 4 4')}</span>
-  <div><strong>Аэронавигатор</strong><small>9 зон · спутник · путь вверх</small></div>${I('right',18)}</a>
+  <div><strong>Аэронавигатор</strong><small>9 зон · заходы · спутник</small></div>${I('right',18)}</a>
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
   <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>15 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>

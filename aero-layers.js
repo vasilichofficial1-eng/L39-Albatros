@@ -12,7 +12,7 @@ export const bar=`<div class="an-layers">
  <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
  <a class="an-google" data-map-link rel="noopener noreferrer" target="_blank" title="Открыть видимый участок в Google Maps" href="https://www.google.com/maps/">Google Maps ↗</a>
  </div>`;
-export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-credits">${credit}</div></div>`;
+export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-hd" hidden></div><div class="an-credits">${credit}</div></div>`;
 const dist=m=>Math.round(m).toLocaleString('ru-RU')+' м';
 const number=n=>n.toFixed(2).replace('.',',');
 const link=(p,name)=>`<a target="_blank" rel="noopener noreferrer" href="${googleLink(p,17)}" title="${p.join(', ')} · Google Maps">${name} ↗</a>`;
@@ -80,7 +80,9 @@ export function bindLayers(root,map,focus,report,signal){
  for(const b of root.querySelectorAll('[data-side]'))b.onclick=()=>focus(+b.dataset.side);
  return {
   status(value){status=value;report(value);update()},
-  move(url,visible){
+  move(url,visible,info){
+   const hd=el('.an-hd');
+   if(hd.textContent!==(info||'')){hd.textContent=info||'';hd.hidden=!info}
    if(google.href!==url)google.href=url;
    if(inView!==visible){inView=visible;update()}
   },
