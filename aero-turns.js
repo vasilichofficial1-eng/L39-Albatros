@@ -125,7 +125,7 @@ export function overlay(view=projection(fieldCenter)){
  }));
  // 0 denotes the zone origin, which is distinct from both landing points.
  const node=id=>id?paths[id-1].start:fieldCenter;
- const links=[[3,4],[2,0],[3,0]].map(([from,to])=>({
+ const links=[[3,4],[2,0],[1,0]].map(([from,to])=>({
   from,to,points:segment(node(from),node(to)).map(toMap)
  }));
  return {paths,links,ring:ring15().map(toMap)};

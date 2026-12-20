@@ -71,10 +71,10 @@ test('Т5 и Т6 на оси ВПП в 12 км от центра, правая �
   for(const p of final.slice(1))sameBearing(inverse(turn.foot,p).azi1,target);
  }
 });
-test('Связи идут от Т3 к Т4 и от Т2 и Т3 к центру, радиусы четырёх исходных дуг сохранены',()=>{
+test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, радиусы четырёх исходных дуг сохранены',()=>{
  assert.deepEqual(approaches.map(t=>Math.round(t.turn.radius)),[2650,2831,2706,2928]);
  const {paths,links}=overlay(view);
- assert.deepEqual(links.map(l=>[l.from,l.to]),[[3,4],[2,0],[3,0]]);
+ assert.deepEqual(links.map(l=>[l.from,l.to]),[[3,4],[2,0],[1,0]]);
  for(const {from,to,points} of links){
   const start=paths[from-1].start;
   assert.deepEqual(points[0],paths[from-1].xy);
@@ -82,6 +82,11 @@ test('Связи идут от Т3 к Т4 и от Т2 и Т3 к центру, р
   const dir=inverse(start,to?paths[to-1].start:fieldCenter).azi1;
   for(const point of points.slice(1))sameBearing(inverse(start,view.toLL(point)).azi1,dir);
  }
+ const screen=camera(640,480,[0,0],10).screen;
+ const legs=id=>turnLayout(paths,links,id,screen,10,640,480).legs;
+ assert.deepEqual(legs(1),[links[2].points.map(screen)]);
+ assert.deepEqual(legs(3),[links[0].points.map(screen)]);
+ assert.equal(legs(0).length,3);
  const html=turnCard(paths)+toolsBar;
  assert(!/data-compare|20°|Сравнение с креном/.test(html));
  assert(!paths.some(t=>'comparison' in t||'reference' in t));
