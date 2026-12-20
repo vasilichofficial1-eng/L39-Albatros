@@ -33,7 +33,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-chart-head,.an-readout,.an-pos{padding:12px 17px}
 .an-chart-head{border-bottom:1px solid var(--rule)}
 .an-title,.an-page h2{font-size:18px;letter-spacing:-.02em}
-.an-canvas{position:relative;height:clamp(380px,calc(100dvh - 310px),795px);background:radial-gradient(ellipse at center,#10283a,#0a1623 82%);isolation:isolate}
+.an-canvas{position:relative;height:clamp(355px,calc(100dvh - 370px),795px);background:radial-gradient(ellipse at center,#10283a,#0a1623 82%);isolation:isolate}
 .an-canvas canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .an-zoom{position:absolute;bottom:12px;right:12px;display:grid;gap:4px}
 .an-zoom button{font-size:23px;background:#132a3cea;padding:0;width:42px}
@@ -84,7 +84,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 @media(max-width:860px){
  .an-grid{grid-template-columns:minmax(0,1fr);gap:12px}
  .an-page{width:calc(100% - 24px)}
- .an-canvas{height:clamp(320px,60vw,510px)}
+ .an-canvas{height:clamp(310px,55vw,530px)}
  .an-left{display:contents}.an-board{order:0}.an-pos{order:1}.an-side{order:2}
  .an-chips{grid-template-columns:repeat(auto-fit,minmax(45px,1fr))}
  .an-identity svg{display:none}
@@ -100,7 +100,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
  .an-tools{gap:5px}.an-status{font-size:12px}
  .an-chart-head,.an-pos,.an-readout{padding:9px 12px}
  .an-readout{min-height:58px}.an-measure small{font-size:12px}
- .an-canvas{height:clamp(300px,42dvh,420px)}
+ .an-canvas{height:clamp(310px,43dvh,460px)}
  .an-zoom{bottom:8px;right:7px}.an-zoom button{width:38px;min-height:38px}
  .an-chips{grid-template-columns:repeat(4,minmax(0,1fr));margin:12px 0}
  .an-empty{margin:5vh auto 0}
@@ -109,3 +109,42 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 }
 @media(max-width:390px){.an-top .an-tools{margin-left:auto}.an-top .an-btn{font-size:10px;padding:6px}.an-identity small{font-size:9px}}
 @media(min-width:861px){.an-left{position:sticky;top:var(--top)}}
+.an-layers,.an-options,.an-runway-tabs{display:flex;align-items:center;gap:7px}
+.an-layers{padding:9px 15px;justify-content:space-between;flex-wrap:wrap;background:#0e1c29}
+.an-options{gap:5px;flex-wrap:wrap}
+.an-options button,.an-runway-tabs button{min-height:38px;color:#d5e8ef;padding:7px 12px;font-size:13px;line-height:1.25;font-weight:650;border:1px solid #385161;background:#122637;border-radius:10px}
+.an-options button[aria-pressed=true],.an-runway-tabs button[aria-pressed=true]{color:#82f9e4;border-color:#3e8a82;background:#173a40}
+.an-options button[data-layer=line][aria-pressed=true]{color:#ffdd9d;background:#332d23;border-color:#8c714d}
+.an-options button:hover,.an-runway-tabs button:hover{border-color:#9bdeea}
+.an-google,.an-site a{color:var(--ink);font-weight:650}
+.an-google{font-size:13px;display:inline-flex;align-items:center;min-height:32px}
+.an-site a{padding-block:6px}
+.an-google:hover,.an-site a:hover{text-decoration:underline}
+.an-sources{background:#0b1926;color:#b4c9d6;font-size:11px;line-height:1.48}
+.an-credits{padding:6px 13px}
+.an-credits a{text-decoration:underline;text-underline-offset:2px}
+.an-sat-state{padding:6px 13px 4px;font-size:12px;font-weight:600;color:var(--gold)}
+.an-runway-tabs{margin-top:15px}
+.an-runway-tabs button{flex:1;text-align:left;padding:11px;font-weight:500;color:#b3cbd9;font-size:12px}
+.an-runway-tabs b{display:block;font-size:18px;margin-bottom:3px;color:#ffdb98}
+.an-runway-tabs button[aria-pressed=true] b{color:var(--ink)}
+.an-site table{margin-top:9px}
+.an-site .an-note{font-size:12px;margin:9px 0 0}
+.an-locations{background:#142838;border-radius:11px;padding:11px 13px;margin:9px 0}
+.an-locations strong{color:var(--gold)}
+.an-page .an-locations p{margin:6px 0 0;font-size:12px}
+.an-field-slot:empty{display:none}
+.an-board{scroll-margin-top:10px}
+@media(max-width:860px){
+ .an-layers{padding:7px 11px;gap:6px}
+ .an-options button{font-size:12px;padding:7px 9px}
+}
+@media(max-width:560px){
+ .an-credits{font-size:10px;line-height:1.4;padding:5px 9px}
+ .an-layers{gap:3px;padding:5px 9px}
+ .an-options{width:100%;flex-wrap:nowrap;gap:4px}
+ .an-options button{flex:1;padding:6px 7px;font-size:12px}
+ .an-google{font-size:12px;min-height:29px;margin-left:auto}
+ .an-sat-state{padding:5px 9px 0}
+ .an-top .an-tools{margin-left:auto}
+}

@@ -1,10 +1,13 @@
 {
-  "revision": "r14",
+  "revision": "r15",
   "files": [
+    "aero-field.js",
     "aero-geo.js",
+    "aero-layers.js",
     "aero-map.js",
     "aero-position.js",
     "aero-review.js",
+    "aero-satellite.js",
     "aero-store.js",
     "aero.css",
     "aero.js",

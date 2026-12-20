@@ -1,0 +1,89 @@
+import {googleLink} from './aero-field.js';
+import {credit} from './aero-satellite.js';
+
+export const bar=`<div class="an-layers">
+ <div class="an-options" data-layers>
+  <button type="button" data-layer="sat" aria-pressed="true">Спутник</button>
+  <button type="button" data-layer="grid" aria-pressed="false">Сетка</button>
+  <button type="button" data-layer="line" aria-pressed="true">Ось</button>
+  <button type="button" data-layer="field">Аэродром</button>
+ </div>
+ <a class="an-google" data-map-link rel="noopener noreferrer" target="_blank" title="Открыть видимый участок в Google Maps" href="https://www.google.com/maps/">Google Maps ↗</a>
+ </div>`;
+export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-credits">${credit}</div></div>`;
+const dist=m=>Math.round(m).toLocaleString('ru-RU')+' м';
+const number=n=>n.toFixed(2).replace('.',',');
+const link=(p,name)=>`<a target="_blank" rel="noopener noreferrer" href="${googleLink(p,17)}" title="${p.join(', ')} · Google Maps">${name} ↗</a>`;
+
+export function fieldCard(rows){
+ if(!rows.length)return '';
+ return `<section class="an-list an-site">
+  <div class="an-flex"><h2>Посадочная линия</h2><span>±50 км</span></div>
+  <div class="an-runway-tabs">
+   ${rows.map((r,i)=>`<button type="button" aria-pressed="false" data-side="${i}"><b>${r.course}</b>${i?'с востока':'с запада'}</button>`).join('')}
+  </div>
+  <table>
+   <thead><tr><th>Курс</th><th>БПРМ</th><th>ДПРМ</th></tr></thead>
+   <tbody>${rows.map(r=>`<tr><td>${link(r.point,r.course)}</td>${r.beacons.map(b=>`<td>${link(b.coord,dist(b.distance))}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table>
+  <p class="an-note">Расстояния от точки посадки. Нажмите на курс или расстояние для сверки в Google Maps.</p>
+  <details><summary>Точки и направление</summary>
+   <p>Белый отрезок соединяет две точки посадки (${dist(rows[0].length)}). Жёлтая линия продолжает его по геодезической на 50 км в обе стороны. Деления через 10 км.</p>
+   <p>Направления по координатам ${rows.map(r=>number(r.actual).padStart(6,'0')+'°').join(' и ')}. Обозначения 090° и 270° условные. Координаты приводов оставлены без смещения.</p>
+   ${rows.map(r=>`<div class="an-locations"><strong>${r.course}</strong>
+    ${[{name:'Точка посадки',coord:r.point},...r.beacons].map(b=>`<p>${link(b.coord,b.name)}${b.offset!=null?' · от оси ≈ '+dist(Math.abs(b.offset)):''}<br>${b.coord.map(v=>v.toFixed(6)).join(' · ')}</p>`).join('')}
+   </div>`).join('')}
+   <p>Источник — пользовательские отметки из Google Maps. Координаты не подтверждены аэронавигационными документами. Только для наземной сверки.</p>
+  </details></section>`;
+}
+
+export function bindLayers(root,map,focus,report,signal){
+ const el=s=>root.querySelector(s),button=k=>el('[data-layer="'+k+'"]');
+ const toggle=(b,on)=>b.setAttribute('aria-pressed',String(on));
+ const isOn=b=>b.getAttribute('aria-pressed')==='true';
+ const note=el('.an-sat-state'),credits=el('.an-credits'),google=el('[data-map-link]');
+ const site=map.field.length>0;
+ let status=null,inView=false;
+ if(!site){
+  for(const key of ['sat','line','field'])button(key).hidden=true;
+  el('.an-sources').hidden=true;toggle(button('grid'),true);map.grid(true);
+ }
+ function update(){
+  if(!site||!status)return;
+  const {running,seen,saved,total}=status,show=isOn(button('sat'));
+  const complete=saved===total;
+  credits.hidden=!show;
+  note.hidden=complete&&show&&inView;
+  if(!show)note.textContent='Спутниковый фон выключен';
+  else if(seen&&!inView)note.textContent='За пределами загруженной карты';
+  else if(running)note.textContent='Sentinel-2 · загрузка '+seen+' из '+total;
+  else if(!complete)note.textContent=seen?'Спутник · сохранено '+saved+' из '+total+'. Нажмите «Сохранить офлайн» для повтора.':'Снимки недоступны. Показана схема. Для загрузки проверьте сеть.';
+  else note.textContent='';
+ }
+ button('sat').onclick=()=>{
+  const on=!isOn(button('sat'));toggle(button('sat'),on);
+  map.layer(on);update();
+ };
+ button('grid').onclick=()=>{
+  const on=!isOn(button('grid'));toggle(button('grid'),on);map.grid(on);
+ };
+ button('line').onclick=()=>{
+  const on=!isOn(button('line'));toggle(button('line'),on);map.axis(on);
+ };
+ button('field').onclick=()=>focus(-1);
+ for(const b of root.querySelectorAll('[data-side]'))b.onclick=()=>focus(+b.dataset.side);
+ return {
+  status(value){status=value;report(value);update()},
+  move(url,visible){
+   if(google.href!==url)google.href=url;
+   if(inView!==visible){inView=visible;update()}
+  },
+  side(i){
+   if(i!=null)toggle(button('line'),true);
+   toggle(button('field'),i===-1);
+   for(const b of root.querySelectorAll('[data-side]'))toggle(b,+b.dataset.side===i);
+  },
+  retry:map.retry,
+  start(){if(!site)report(null);else map.start()}
+ };
+}

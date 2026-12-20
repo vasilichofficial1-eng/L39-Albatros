@@ -10,7 +10,7 @@ const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12','r13'])for(const saved of prior==='r13'?[true,false,'nav']:[true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved==='nav'?'только навигатор':saved?'есть':'удалена'),async()=>{
+for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12','r13','r14'])for(const saved of ['r13','r14'].includes(prior)?[true,false,'nav']:[true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved==='nav'?'только навигатор':saved?'есть':'удалена'),async()=>{
  const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],

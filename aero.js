@@ -1,5 +1,6 @@
 import {validate,limits,geographic,outline,norm,project,radial} from './aero-geo.js';
 import {chart} from './aero-map.js';
+import {fieldCard,bar,sources,bindLayers} from './aero-layers.js';
 import {inspect} from './aero-review.js';
 import {positionPanel} from './aero-position.js';
 import {navOffline,localProfile,defaultZones} from './aero-store.js';
@@ -12,7 +13,7 @@ const rose=`<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="cu
 export function mountAero(main,esc){
  const scope=new AbortController(),{signal}=scope;
  const el=s=>main.querySelector(s);
- let sub,stored=false,profile,ready=false,bundled=false;
+ let sub,stored=false,profile,ready=false,bundled=false,pack=null,baseReady=false,saving=false,layers=null;
  main.innerHTML=`<div class="an-page">
   <div class="an-top"><a href="#home" aria-label="К справочнику" class="an-back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
    <div class="an-identity">${rose}<div><h1>Аэронавигатор</h1><small>Учебный режим · не для полёта</small></div></div>
@@ -20,29 +21,36 @@ export function mountAero(main,esc){
     <button type="button" class="an-btn" data-nav="file" hidden>Профиль</button></div></div>
   <input type="file" accept=".json,application/json" hidden id="profilePicker">
   <div class="an-message" hidden role="status"></div>
-  <div class="an-body"><p class="an-note" role="status">Открываем схему зон…</p></div>
+  <div class="an-body"><p class="an-note" role="status">Открываем карту зон…</p></div>
  </div>`;
  const body=el('.an-body'),picker=el('#profilePicker'),file=el('[data-nav="file"]'),offline=el('[data-nav="offline"]');
  function message(s){
   if(signal.aborted)return;
   const box=el('.an-message');box.hidden=!s;box.textContent=s||'';
  }
- function offlineLabel(ok){
-  ready=ok;offline.textContent=ok?'Офлайн ✓':'Сохранить офлайн';offline.classList.toggle('is-good',ok);
-  offline.title=ok?'Приложение сохранено на устройстве':'Сохранить навигатор без книг';
+ function syncOffline(){
+  if(signal.aborted)return;
+  ready=baseReady&&(!pack||pack.saved===pack.total);
+  offline.disabled=saving||!!pack?.running;
+  const label=pack?.running?'Карта '+Math.floor(100*pack.saved/pack.total)+'%':saving?'Загрузка…':'Сохранить офлайн';
+  offline.textContent=ready?'Офлайн ✓':label;
+  offline.classList.toggle('is-good',ready);
+  offline.title=ready?'Навигатор сохранён на устройстве':'Сохранить навигатор без книг';
  }
- const offlineStatus=()=>bundled||stored?'Навигатор и схема доступны без сети.':'Основная схема сохранена. Выбранный файл доступен только в этом окне.';
+ const offlineStatus=()=>bundled||stored?'Навигатор и карта доступны без сети.':'Основная схема сохранена. Выбранный файл доступен только в этом окне.';
  async function saveOffline(response=null,automatic=false){
   if(ready){if(!automatic)message(offlineStatus());return}
-  offline.disabled=true;offline.textContent='Загрузка…';
+  if(saving)return;
+  saving=true;syncOffline();
   try{
-   if(!await navOffline(true,response))throw Error();
-   offlineLabel(true);
-   if(!automatic)message(offlineStatus());
-  }catch{offlineLabel(false);message('Офлайн-копия не готова. Проверьте сеть и повторите сохранение.')}
-  finally{offline.disabled=false}
+   if(!automatic)message('');
+   baseReady=await navOffline(true,response);
+   if(!baseReady)throw Error();
+  }catch{baseReady=false;message('Офлайн-копия не готова. Проверьте сеть и повторите сохранение.')}
+  finally{saving=false;syncOffline()}
+  if(ready&&!automatic)message(offlineStatus());
  }
- offline.onclick=()=>saveOffline();
+ offline.onclick=()=>{if(!ready)layers?.retry();saveOffline()};
  async function openDefault(){
   try{
    const data=await defaultZones(signal);
@@ -51,7 +59,7 @@ export function mountAero(main,esc){
   }catch{if(!signal.aborted)empty()}
  }
  function empty(){
-  sub?.abort();profile=null;file.hidden=true;offline.disabled=true;offlineLabel(false);
+  sub?.abort();profile=null;file.hidden=true;offline.disabled=true;offline.textContent='Нет схемы';
   body.innerHTML=`<div class="an-empty"><div>${rose}</div><h2>Схема пока недоступна</h2>
   <p>При первом запуске нужна сеть для загрузки зон. Можно также открыть свой файл JSON.</p>
   <button type="button" class="an-btn filled" data-nav="retry">Повторить загрузку</button>
@@ -102,15 +110,18 @@ export function mountAero(main,esc){
  };
  function start(p,isDefault=false){
   sub?.abort();sub=new AbortController();profile=p;bundled=isDefault;file.hidden=false;
+  pack=null;layers=null;
   const list=p.zones.slice().sort((a,b)=>a.id-b.id);
   body.innerHTML=`<div class="an-grid">
    <div class="an-left">
     <div class="an-board">
      <div class="an-chart-head"><div><strong class="an-title">Все зоны</strong><small>Истинный север ↑ · км</small></div>
       <button type="button" data-nav="all" class="an-btn">Обзор</button></div>
-     <div class="an-canvas"><canvas aria-label="Схема зон. Выбрать зону можно кнопками в списке."></canvas>
+     ${bar}
+     <div class="an-canvas"><canvas aria-label="Карта пилотажных зон. Выбрать зону можно кнопками в списке."></canvas>
       <div class="an-zoom"><button type="button" aria-label="Приблизить" data-nav="in">+</button><button type="button" aria-label="Отдалить" data-nav="out">−</button></div>
      </div>
+     ${sources}
      <div class="an-readout"><div class="an-measure"></div><button type="button" class="an-btn" data-nav="reset" hidden>Сброс</button></div>
     </div>
     <div class="an-pos"><div class="an-flex"><strong class="an-status" role="status">Геопозиция выключена</strong>
@@ -118,20 +129,29 @@ export function mountAero(main,esc){
     </div><div class="an-values"></div></div>
    </div>
    <aside class="an-side">
+    <div class="an-field-slot"></div>
     <section class="an-list"><div class="an-flex"><h2>Пилотажные зоны</h2><span>${list.length}</span></div>
      <div class="an-chips">${list.map(z=>`<button type="button" aria-pressed="false" aria-label="Зона №${z.id}" data-zone="${z.id}">${z.id}${z.approxCut?'<i>*</i>':''}</button>`).join('')}</div>
      <div class="an-detail"></div>
     </section>
     <details class="an-help"><summary>Как читать схему</summary>
-     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. Дальности соответствуют вершинам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Между вершинами расстояние меняется.</p>
+     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. Дальности соответствуют вершинам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Для совмещения со снимками контуры пересчитаны в Web Mercator. Между вершинами расстояние меняется.</p>
      <p>Нажмите по свободному месту для замера. Двигайте карту пальцем и меняйте масштаб двумя пальцами. «Обзор» возвращает все зоны.</p>
      <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
      <p>Браузер выбирает источник позиции. Стрелка показывает путевой угол, круг — точку без известного направления. Высота относительно эллипсоида WGS 84. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
-     <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не отсылает профиль или координаты на сервер.</p>
+     <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не передаёт трек поставщику снимков. Спутниковый фон загружается для фиксированного района. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
     </details>
    </aside></div>`;
   const reset=el('[data-nav="reset"]'),out=el('.an-measure'),detail=el('.an-detail');
-  const map=chart(el('canvas'),p,select,measure,sub.signal);
+  const map=chart(el('canvas'),p,select,measure,sub.signal,
+   status=>layers?.status(status),(url,on)=>layers?.move(url,on));
+  el('.an-field-slot').innerHTML=fieldCard(map.field);
+  layers=bindLayers(body,map,focus,status=>{pack=status;syncOffline()},sub.signal);
+  function focus(i){
+   select(null);map.focus(i);layers.side(i);
+   el('.an-title').textContent=i<0?'Аэродром':'Посадка '+map.field[i].course;
+   if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
+  }
   function measure(r,point){
    reset.hidden=!point;
    out.innerHTML=point?`<b>Замер · ${az(r.az)} · ${num(r.km,2)} км</b><small>${coord(point,5)}</small>`:
@@ -143,11 +163,11 @@ export function mountAero(main,esc){
   el('[data-nav="all"]').onclick=()=>select(null);
   for(const btn of main.querySelectorAll('[data-zone]'))btn.onclick=()=>select(list.find(z=>z.id===+btn.dataset.zone));
   function select(z){
-   map.select(z);measure();
+   map.select(z);layers.side(null);measure();
    el('.an-title').textContent=z?'Зона №'+z.id:'Все зоны';
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
    if(!z){
-    detail.innerHTML=`<p class="an-note">Выберите номер или нажмите на зону. Для замера нажмите по свободному месту схемы.</p>
+    detail.innerHTML=`<p class="an-note">Выберите номер или нажмите на зону. Для замера нажмите по свободному месту карты.</p>
      <table><thead><tr><th>№</th><th>Азимуты</th><th>Дальность</th></tr></thead><tbody>
      ${list.map(t=>`<tr><td>${t.id}${t.approxCut?'*':''}</td><td>${t.az.map(az).join(' – ')}</td><td>${t.km.join('–')} км</td></tr>`).join('')}</tbody></table>
      ${list.some(t=>t.approxCut)?'<p class="an-warn">* Срез угла нанесён приблизительно по снимку.</p>':''}`;
@@ -171,7 +191,7 @@ export function mountAero(main,esc){
     el('[data-nav="review"]').onclick=()=>inspect(main,p,z,esc);
    }
   }
-  positionPanel(body,p,map,sub.signal);select(null);
+  positionPanel(body,p,map,sub.signal);select(null);layers.start();
  }
  async function load(){
   let selected=null;
