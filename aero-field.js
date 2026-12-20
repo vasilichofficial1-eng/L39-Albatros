@@ -50,7 +50,7 @@ export function googleLink(ll,zoom=16){
  return u.href;
 }
 
-export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,active,reserved=[]){
+export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,active,reserved=[],routes=[]){
  const a=screen(rows[0].xy),b=screen(rows[1].xy);
  const close=scale>19,big=scale>52;
  const hue='#ffd581';
@@ -59,6 +59,19 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
  const normal=[-along[1],along[0]];
  const shift=([x,y],v,n)=>[x+v[0]*n,y+v[1]*n];
  const tick=(pt,n)=>[shift(pt,normal,-n),shift(pt,normal,n)];
+ // Prefer the usual side of the axis. Try the other side or move the
+ // caption farther out when a visible turn or connecting line runs across it.
+ function caption(pt,offset,radius,multi=false){
+  for(const k of [1,-1,1.6,-1.6,2.2,-2.2]){
+   const [x,y]=shift(pt,normal,offset*k);
+   const extra=multi?15:0,lo=y-9-(y<pt[1]?extra:0),hi=lo+18+extra;
+   if(x-radius<0||x+radius>width||lo<0||hi>height)continue;
+   const collision=([a,b,w,h])=>a<x+radius&&a+w>x-radius&&b<hi&&b+h>lo;
+   if(routes.some(collision)||reserved.some(collision))continue;
+   reserved.push([x-radius,lo,2*radius,hi-lo]);return [x,y];
+  }
+  return null;
+ }
  for(const [i,row] of rows.entries()){
   const path=row.axis.map(screen);
   line(path,'#081423dc',5);
@@ -71,16 +84,22 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
    line(tick([x,y],4),hue,1.6);
    if((j===50&&scale>=1.55)||scale>6.8){
     const side=j===50&&i===1?1:-1;
-    const [ux,uy]=shift([x,y],normal,side*(15+10*Math.abs(normal[0])));
-    const u=Math.min(width-21,Math.max(21,ux));
-    if(j===50)reserved.push([u-21,uy-8,42,16]);
-    text(j+(j===50?' км':''),[u,uy],hue,11);
+    const off=side*(15+10*Math.abs(normal[0]));
+    if(j===50){
+     const [ux,uy]=shift([x,y],normal,off);
+     const u=Math.min(width-21,Math.max(21,ux));
+     reserved.push([u-21,uy-8,42,16]);text('50 км',[u,uy],hue,11);
+    }else{
+     const q=caption([x,y],off,9);
+     if(q)text(String(j),q,hue,11);
+    }
    }
   }
   const [u,v]=path[0];
   if(!close&&scale>2.1&&u>=0&&u<=width){
    const offset=Math.min(72,Math.max(37,scale*9));
-   text(row.course,shift(shift([u,v],along,dir*offset),normal,17),hue,12,700);
+   const q=caption(shift([u,v],along,dir*offset),17,18);
+   if(q)text(row.course,q,hue,12,700);
   }
  }
  line([a,b],'#081423',close?10:7);
@@ -92,8 +111,8 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
   const ink=active===i?'#ffdc87':'#fff';
   line(tick([x,y],8),'#101926',5);line(tick([x,y],8),ink,2.6);
   if(x>-5&&x<width+5){
-   const q=shift(shift([x,y],normal,-24-14*Math.abs(normal[0])),along,big?0:d*9);
-   text((big?'ТП ':'')+row.course,q,ink,12,750);
+   const q=caption(shift([x,y],along,big?0:d*9),-24-14*Math.abs(normal[0]),big?30:18);
+   if(q)text((big?'ТП ':'')+row.course,q,ink,12,750);
   }
   for(const [k,mark] of row.marks.entries()){
    const [u,v]=screen(mark.xy);
@@ -102,9 +121,11 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
    circle([u,v],7.5,'#0d2030','#091b2a',3);circle([u,v],6.5,c,null,2);
    if(k)circle([u,v],3,c,null,1);
    circle([u,v],1.6,null,c);
-   const sign=k?-1:1,off=sign*(30+12*Math.abs(normal[0]));
-   const [xx,yy]=shift([u,v],normal,off);
-   const labelX=Math.min(width-25,Math.max(25,xx));
+   const off=(k?-1:1)*(30+12*Math.abs(normal[0]));
+   const q=caption([u,v],off,23,big);
+   if(!q)continue;
+   const [labelX,yy]=q;
+   const sign=Math.sign((labelX-u)*normal[0]+(yy-v)*normal[1]);
    line([shift([u,v],normal,sign*9),shift([labelX,yy],normal,-sign*9)],c,1);
    text(mark.name,[labelX,yy],c,11,750);
    if(big)text(Math.round(mark.distance).toLocaleString('ru-RU')+' м',[labelX,yy+(yy<v?-15:15)],c,11);

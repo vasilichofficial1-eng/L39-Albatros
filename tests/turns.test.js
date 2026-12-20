@@ -2,10 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {WGS84} from '../lib/geodesic-2.2.js';
-import {fieldCenter,landings,projection} from '../aero-field.js';
+import {fieldCenter,landings,projection,makeField,drawField} from '../aero-field.js';
 import {norm,polar,outline,inOutline} from '../aero-geo.js';
 import {makeTurns,overlay,bankRadius,ring15,speed,bank} from '../aero-turns.js';
-import {turnCard,toolsBar} from '../aero-approaches.js';
+import {turnCard,toolsBar,turnLayout} from '../aero-approaches.js';
 import {placesFor} from '../aero-places.js';
 import {tilePlan,detailPlan,satellite} from '../aero-satellite.js';
 import {camera} from '../aero-aircraft.js';
@@ -83,6 +83,25 @@ test('Связи идут от Т3 к Т4 и от Т2 и Т3 к центру, р
  assert(!paths.some(t=>'comparison' in t||'reference' in t));
  for(const t of turns)assert.equal(html.split('data-turn="'+t.id+'"').length,3);
  assert(html.includes('Все 6')&&html.includes('Крен 30°'));
+});
+test('Т5 и Т6 не пересекают подписи приводов при разной ширине карты',()=>{
+ const {paths,links}=overlay(view);
+ const rows=makeField().map(r=>({...r,xy:view.toMap(r.point),axis:r.path.map(view.toMap),
+  marks:r.beacons.map(m=>({...m,xy:view.toMap(m.coord)}))}));
+ for(const id of [5,6])for(const w of [347,465,860]){
+  const h=488,t=paths[id-1],all=t.curve.concat(t.finalLine);
+  const bounds=[0,1].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]);
+  const center=bounds.map(([a,b])=>(a+b)/2),scale=(w-62)/(bounds[0][1]-bounds[0][0]);
+  const {screen}=camera(w,h,center,scale),layout=turnLayout(paths,links,id,screen,scale,w,h);
+  const labels=[];
+  drawField({},rows,screen,scale,w,h,(...a)=>labels.push(a),()=>{},()=>{},-1,[],layout.keepClear);
+  for(const mark of ['БПРМ','ДПРМ']){
+   const label=labels.find(([name])=>name===mark);
+   assert(label,mark+' на Т'+id+' при ширине '+w);
+   const [x,y]=label[1];
+   for(const [u,v] of layout.visible[0].leg)assert(Math.abs(u-x)>20||Math.abs(v-y)>8);
+  }
+ }
 });
 test('Окружность 15 км и покрытие всех дуг детальной офлайн-полосой',()=>{
  const ring=ring15();assert.equal(ring.length,360);

@@ -132,10 +132,13 @@ export function drawLandmarks(tiles,ctx,screen,scale,w,h,show){
     stroke(paths.siding,'#101322',3);
     stroke(paths.siding,'#dddfe9',1.2,[3,4]);
    }
-   stroke(paths.rail,'#101322',3.5+size*2.5);
-   stroke(paths.rail,'#fafaff',1.8+size*1.7);
+   // Keep the dashes on top. Two tracks running together must not erase
+   // each other's light sections when their dash offsets differ.
+   stroke(paths.rail,'#101322',3.9+size*2.8);
+   stroke(paths.rail,'#e6eaf4',2.6+size*2.1);
+   stroke(paths.rail,'#101322',2+size*1.5);
    ctx.lineCap='butt';
-   stroke(paths.rail,'#171722',1.9+size*1.8,[4+3*size,4+3*size]);
+   stroke(paths.rail,'#fafaff',2.15+size*1.65,[4+3*size,4+3*size]);
   }
   ctx.restore();
  }

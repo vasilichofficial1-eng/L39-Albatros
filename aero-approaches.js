@@ -89,23 +89,50 @@ export function drawRing(ring,screen,scale,w,h,line,text,reserved){
   reserved.push([x-22,y-9,44,18]);break;
  }
 }
-export function drawTurns(turns,links,id,screen,scale,w,h,line,circle,text,reserved){
- const marked=[],detail=id!=null||scale>5;
+// Plan the visible segments once so map labels can avoid the same geometry
+// that will be drawn. Avoid reserving an entire diagonal's bounding box.
+export function turnLayout(turns,links,id,screen,scale,w,h){
+ const detail=id!=null||scale>5;
+ const visible=turns.filter(t=>!id||t.id===id).map(t=>({
+  ...t,points:t.curve.map(screen),leg:id||t.toCenter?t.finalLine.map(screen):null
+ }));
+ const legs=links.filter(t=>!id||t.from===id||t.to===id).map(t=>t.points.map(screen));
+ const keepClear=[];
+ function reserve(points){
+  let [x,y]=points[0];
+  for(let i=1;i<points.length;i++){
+   const [a,b]=points[i],dx=a-x,dy=b-y;
+   if(i+1<points.length&&Math.abs(dx)<7&&Math.abs(dy)<7)continue;
+   if(Math.max(x,a)>=-6&&Math.min(x,a)<=w+6&&Math.max(y,b)>=-6&&Math.min(y,b)<=h+6){
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/10));
+    for(let k=0;k<n;k++)keepClear.push([
+     x+dx*k/n+Math.min(0,dx/n)-3,y+dy*k/n+Math.min(0,dy/n)-3,
+     Math.abs(dx/n)+6,Math.abs(dy/n)+6
+    ]);
+   }
+   x=a;y=b;
+  }
+ }
+ if(detail){
+  for(const path of legs)reserve(path);
+  for(const t of visible){
+   reserve(t.points);if(t.leg)reserve(t.leg);
+  }
+ }
+ return {detail,visible,legs,keepClear};
+}
+export function drawTurns({detail,visible,legs},w,h,line,circle,text,reserved){
+ const marked=[];
  const stroke=pts=>{
   line(pts,'#231628',detail?5:3.4);
   line(pts,accent,detail?2.6:1.8);
  };
- for(const {from,to,points} of links){
-  if(!id||from===id||to===id)stroke(points.map(screen));
- }
- const visible=turns.filter(t=>!id||t.id===id);
- for(const t of visible){
-  if(id||t.toCenter){
-   const path=t.finalLine.map(screen);
-   stroke(path);
-   if(detail)arrow(path,Math.floor(path.length*.39),accent,line);
+ for(const path of legs)stroke(path);
+ for(const {leg,points} of visible){
+  if(leg){
+   stroke(leg);
+   if(detail)arrow(leg,Math.floor(leg.length*.39),accent,line);
   }
-  const points=t.curve.map(screen);
   stroke(points);
   if(detail){
    arrow(points,Math.floor(points.length*.49),accent,line);
@@ -114,7 +141,7 @@ export function drawTurns(turns,links,id,screen,scale,w,h,line,circle,text,reser
  }
  // Draw all start markers last so no connecting leg covers a point.
  for(const t of visible){
-  const start=screen(t.xy),[x,y]=start;
+  const start=t.points[0],[x,y]=start;
   if(x<-5||x>w+5||y<-5||y>h+5)continue;
   circle(start,detail?5:2.6,'#251528',accent,detail?2:1.2);
   marked.push({pos:start,id:t.id});

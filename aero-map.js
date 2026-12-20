@@ -3,7 +3,7 @@ import {makeField,projection,drawField,sameField,googleLink} from './aero-field.
 import {satellite} from './aero-satellite.js';
 import {landmarks} from './aero-landmarks.js';
 import {overlay} from './aero-turns.js';
-import {drawRing,drawTurns} from './aero-approaches.js';
+import {drawRing,drawTurns,turnLayout} from './aero-approaches.js';
 import {placesFor,drawPlaces} from './aero-places.js';
 
 import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
@@ -166,8 +166,9 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    if(focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved);
-  turnHits=site&&overlays.turns?drawTurns(turns,links,selectedTurn,screen,scale,w,h,line,circle,text,reserved):[];
+  const plan=site&&overlays.turns?turnLayout(turns,links,selectedTurn,screen,scale,w,h):null;
+  if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
+  turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
   if(pin){
    const pt=screen(pin);
    line([o,pt],'#ffc37a',1.5,[5,5]);circle(pt,6,'#ffc37a','#16202c',2);
@@ -199,7 +200,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const labels=annotate(ctx,shapes,screen,o,w,h,highlight,showLabels,reserved,line,circle,text,fitMode==='all'&&site&&!fix);
   marks=labels.marks;
   if(overlays.towns){
-   const blocked=labels.taken.concat(marks.map(m=>[m.pos[0]-9,m.pos[1]-9,18,18]));
+   const blocked=labels.taken.concat(plan?.keepClear||[],marks.map(m=>[m.pos[0]-9,m.pos[1]-9,18,18]));
    drawPlaces(ctx,spots,town,screen,scale,w,h,blocked,circle,text);
   }
   if(visibleFix)drawAircraft(ctx,fix,aircraft,angle,w,h,scale,flightRect);
