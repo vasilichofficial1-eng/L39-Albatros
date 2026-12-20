@@ -5,6 +5,7 @@ import {WGS84} from '../lib/geodesic-2.2.js';
 import {fieldCenter,landings,projection,makeField,drawField} from '../aero-field.js';
 import {norm,polar,outline,inOutline} from '../aero-geo.js';
 import {makeTurns,overlay,bankRadius,ring15,speed,bank} from '../aero-turns.js';
+import {bar} from '../aero-layers.js';
 import {turnCard,toolsBar,turnLayout} from '../aero-approaches.js';
 import {placesFor} from '../aero-places.js';
 import {tilePlan,detailPlan,satellite} from '../aero-satellite.js';
@@ -92,6 +93,13 @@ test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, р
  assert(!paths.some(t=>'comparison' in t||'reference' in t));
  for(const t of turns)assert.equal(html.split('data-turn="'+t.id+'"').length,3);
  assert(html.includes('Все 6')&&html.includes('Крен 30°'));
+});
+test('Постоянные слои обходятся без кнопок, точки и остальные слои доступны',()=>{
+ const ui=bar+toolsBar;
+ assert(!/data-layer="(sat|grid)"|data-overlay="(turns|show)"/.test(ui));
+ for(const k of ['labels','line','field'])assert(ui.includes('data-layer="'+k+'"'));
+ for(const k of ['towns','ring'])assert(ui.includes('data-overlay="'+k+'"'));
+ for(let n=0;n<=6;n++)assert(ui.includes('data-turn="'+n+'"'));
 });
 test('Т5 и Т6 не пересекают подписи приводов при разной ширине карты',()=>{
  const {paths,links}=overlay(view);

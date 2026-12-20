@@ -23,7 +23,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const rows=site?makeField().map(r=>({...r,xy:view.toMap(r.point),
   axis:r.path.map(view.toMap),marks:r.beacons.map(m=>({...m,xy:view.toMap(m.coord)}))})):[];
  const {paths:turns,ring,links}=site?overlay(view):{paths:[],ring:[],links:[]};
- const overlays={turns:true,ring:true,towns:true,road:true,rail:true,river:true};
+ const overlays={ring:true,towns:true,road:true,rail:true,river:true};
  let selectedTurn=null,turnHits=[],town=null,freeView=true;
  const shapes=p.zones.map(z=>{
   const vs=outline(z,p.center),polygon=vs.map(view.fromRadial),edges=[];
@@ -39,7 +39,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const home=mid(low,high);
  const pointers=new Map();
  let w=1,h=1,scale=1,base=1,center=origin,highlight=null,fix=null,track=[],pin=null,follow=false,fitMode='all';
- let drag=null,raf=0,marks=[],showImagery=!!rows.length,showGrid=false,showLine=true,active=-1;
+ let drag=null,raf=0,marks=[],showLine=true,active=-1;
  let trackUp=true,showLabels=true,notifyMode=()=>{},flightRect=null;
  const rings=new Map(),rays=new Map();
  const spots=placesFor(view,shapes,site);
@@ -126,17 +126,16 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const grid=step*(step*scale<22?5:step*scale<45?2:1);
   const maxR=Math.hypot(...center)+range/2;
   const minR=Math.max(0,Math.hypot(...center)-range/2);
-  const visible=showImagery&&bg?bg.draw(ctx,screen,scale,w,h,angle,center,freeView):0;
+  const visible=bg?bg.draw(ctx,screen,scale,w,h,angle,center,freeView):0;
   const onMap=visible>0;
-  onMove(googleLink(view.toLL(center),Math.log2(view.world*scale/256)),onMap,showImagery?bg?.detailStatus?.():'');
-  if(showGrid||(!onMap&&showImagery)){
+  onMove(googleLink(view.toLL(center),Math.log2(view.world*scale/256)),onMap,bg?.detailStatus?.()||'');
   for(let a=0;a<360;a+=15){
    const ray=a+':'+Math.ceil(maxR/100);
    if(!rays.has(ray)){
     if(rays.size>160)rays.clear();
     rays.set(ray,Array.from({length:33},(_,i)=>view.fromRadial(polar(a,Math.ceil(maxR/100)*100*i/32))));
    }
-   line(rays.get(ray).map(screen),onMap?'#d7edff5c':a%90===0?'#375569':'#223849',1,a%90?[3,6]:[]);
+   line(rays.get(ray).map(screen),onMap?'#d7edff52':a%90===0?'#375569':'#223849',1,a%90?[3,6]:[]);
   }
   for(let r=Math.max(grid,Math.ceil(minR/grid)*grid);r<=maxR;r+=grid){
    const id=r.toFixed(6);
@@ -144,11 +143,10 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
     if(rings.size>=40)rings.delete(rings.keys().next().value);
     rings.set(id,Array.from({length:181},(_,i)=>view.fromRadial(polar(2*i,r))));
    }
-   line(rings.get(id).map(screen),onMap?'#deeeff77':'#284152');
+   line(rings.get(id).map(screen),onMap?'#deeeff5e':'#284152');
    const label=+r.toFixed(3)+'';
    const pos=screen(view.fromRadial(polar(fitMode==='all'?315:0,r)));
    if(pos[0]>8&&pos[0]<w-45&&pos[1]>8&&pos[1]<h-8)text(label,[pos[0]+5,pos[1]],'#86a5b8',10,500,'left');
-  }
   }
   terrain?.draw(ctx,screen,scale,w,h,overlays);
   const reserved=[];
@@ -166,7 +164,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    if(focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  const plan=site&&overlays.turns?turnLayout(turns,links,selectedTurn,screen,scale,w,h):null;
+  const plan=site?turnLayout(turns,links,selectedTurn,screen,scale,w,h):null;
   if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
   turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
   if(pin){
@@ -257,12 +255,10 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   turns,spots,
   overlay(key,on){overlays[key]=on;render()},
   approach(id){
-   selectedTurn=id;overlays.turns=true;showLine=true;active=-1;highlight=null;pin=null;fit('turns');
+   selectedTurn=id;showLine=true;active=-1;highlight=null;pin=null;fit('turns');
   },
   place(item){town=item;overlays.towns=true;active=-1;highlight=null;pin=null;fit('town')},
   field:rows,start(){terrain?.load();bg?.start()},retry(){terrain?.load();bg?.retry()},
-  layer(on){showImagery=on;if(on)bg?.start();else bg?.pause?.();render()},
-  grid(on){showGrid=on;render()},
   labels(on){showLabels=on;render()},
   axis(on){showLine=on;render()},
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;showLine=true;fit('field')},

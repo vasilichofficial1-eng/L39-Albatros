@@ -120,7 +120,7 @@ test('Карта на телефоне и компьютере, привязка
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
  const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
  const chartUI=chart(canvas,data,noop,noop,signal);
- chartUI.layer(false);
+ assert.equal(chartUI.layer,undefined);assert.equal(chartUI.grid,undefined);
  for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
   [w,h]=size;labels.length=0;cards.length=0;resize();paint();
   for(const z of data.zones){
@@ -154,9 +154,9 @@ test('Карта на телефоне и компьютере, привязка
    }
   }
  }
- chartUI.overlay('turns',false);labels.length=0;paint();
- assert(!labels.some(([v])=>/^Т[1-6]$/.test(v)));
- chartUI.overlay('turns',true);
+ chartUI.approach(0);labels.length=0;paint();
+ assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,6);
+ assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');
  chartUI.select(data.zones[1]);labels.length=0;paint();
  for(const value of ['045°','068°','057° · 57 км','1500 м'])assert(labels.some(([v])=>v===value),value);
  chartUI.lock(true,true);

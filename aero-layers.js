@@ -3,11 +3,11 @@ import {credit} from './aero-satellite.js';
 
 export const bar=`<div class="an-layers">
  <div class="an-options" data-layers>
-  <button type="button" data-layer="sat" aria-pressed="true">Спутник</button>
   <button type="button" data-layer="labels" aria-pressed="true">Подписи</button>
-  <button type="button" data-layer="grid" aria-pressed="false">Сетка</button>
   <button type="button" data-layer="line" aria-pressed="true">Ось</button>
   <button type="button" data-layer="field">Аэродром</button>
+  <button type="button" data-overlay="ring" aria-pressed="true">15 км</button>
+  <button type="button" data-overlay="towns" aria-pressed="true">Нас. пункты</button>
  </div>
  <div class="an-terrain" role="group" aria-label="Наземные ориентиры">
   <button type="button" data-terrain="road" aria-pressed="true"><i></i>Трассы</button>
@@ -50,26 +50,25 @@ export function bindLayers(root,map,focus,report,signal){
  const el=s=>root.querySelector(s),button=k=>el('[data-layer="'+k+'"]');
  const toggle=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
- const note=el('.an-sat-state'),terrain=el('.an-ground-state'),credits=el('.an-imagery-credit'),google=el('[data-map-link]');
+ const note=el('.an-sat-state'),terrain=el('.an-ground-state'),google=el('[data-map-link]');
  const site=map.field.length>0;
  let status=null,inView=false;
  if(!site){
-  for(const key of ['sat','line','field'])button(key).hidden=true;
-  el('.an-sources').hidden=true;el('.an-terrain').hidden=true;toggle(button('grid'),true);map.grid(true);
+  for(const key of ['line','field'])button(key).hidden=true;
+  for(const b of root.querySelectorAll('[data-overlay]'))b.hidden=true;
+  el('.an-sources').hidden=true;el('.an-terrain').hidden=true;
  }
  function update(){
   if(!site||!status)return;
-  const {running,seen,saved,total}=status,show=isOn(button('sat'));
+  const {running,seen,saved,total}=status;
   const complete=saved===total;
-  credits.hidden=!show;
   const f=status.features;
   terrain.hidden=!f||f.saved===f.total;
   if(f&&!terrain.hidden)terrain.textContent=f.running?'Трассы, ж/д, реки · загрузка '+f.seen+' из '+f.total:
    'Ориентиры · сохранено '+f.saved+' из '+f.total+'. Для повтора нажмите «Сохранить офлайн».';
   
-  note.hidden=complete&&show&&inView;
-  if(!show)note.textContent='Спутниковый фон выключен';
-  else if(seen&&!inView)note.textContent='За пределами загруженной карты';
+  note.hidden=complete&&inView;
+  if(seen&&!inView)note.textContent='За пределами загруженной карты';
   else if(running)note.textContent='Sentinel-2 · загрузка '+seen+' из '+total;
   else if(!complete)note.textContent=seen?'Спутник · сохранено '+saved+' из '+total+'. Нажмите «Сохранить офлайн» для повтора.':'Снимки недоступны. Показана схема. Для загрузки проверьте сеть.';
   else note.textContent='';
@@ -77,16 +76,9 @@ export function bindLayers(root,map,focus,report,signal){
  for(const b of root.querySelectorAll('[data-terrain]'))b.onclick=()=>{
   const on=!isOn(b);toggle(b,on);map.overlay(b.dataset.terrain,on);
  };
- button('sat').onclick=()=>{
-  const on=!isOn(button('sat'));toggle(button('sat'),on);
-  map.layer(on);update();
- };
  button('labels').onclick=()=>{
   const on=!isOn(button('labels'));toggle(button('labels'),on);map.labels(on);
   el('.an-key').hidden=!on;
- };
- button('grid').onclick=()=>{
-  const on=!isOn(button('grid'));toggle(button('grid'),on);map.grid(on);
  };
  button('line').onclick=()=>{
   const on=!isOn(button('line'));toggle(button('line'),on);map.axis(on);

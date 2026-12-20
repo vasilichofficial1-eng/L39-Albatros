@@ -7,13 +7,7 @@ const course=t=>t.side===0?'090°':'270°';
 const direction=n=>n.toFixed(2).padStart(6,'0').replace('.',',')+'°';
 const input=t=>`А ${t.toCenter?direction(t.az):bearing(t.az)} · ${t.km} км · вход ${t.toCenter?direction(t.heading):bearing(t.heading)} · ${side(t)}`;
 
-export const toolsBar=`<div class="an-overlay-tools" hidden>
- <button type="button" data-overlay="show">Заходы</button>
- <button type="button" data-overlay="turns" aria-pressed="true">Дуги</button>
- <button type="button" data-overlay="ring" aria-pressed="true">15 км</button>
- <button type="button" data-overlay="towns" aria-pressed="true">Нас. пункты</button>
-</div>
-<div class="an-turn-focus" hidden>
+export const toolsBar=`<div class="an-turn-focus" hidden>
  <div class="an-turn-choice">
   <button type="button" data-turn="0">Все ${starts.length}</button>
   ${starts.map(t=>`<button type="button" data-turn="${t.id}" aria-label="${t.toCenter?'Разворот на центр':'Заход'} №${t.id}">Т${t.id}</button>`).join('')}
@@ -36,34 +30,29 @@ export function turnCard(turns){
  </section>`;
 }
 
-export function bindApproaches(root,map,open,clear){
+export function bindApproaches(root,map,open){
  if(!map.turns.length)return ()=>{};
  const get=k=>root.querySelector('[data-overlay="'+k+'"]');
- const box=root.querySelector('.an-turn-focus');
+ root.querySelector('.an-turn-focus').hidden=false;
+ const info=root.querySelector('.an-turn-info');
  const state=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
- root.querySelector('.an-overlay-tools').hidden=false;
  const buttons=[...root.querySelectorAll('[data-turn]')];
- let selected=null;
  function update(id){
-  selected=id;box.hidden=id==null;
   for(const b of buttons)state(b,+b.dataset.turn===id);
-  state(get('show'),id!=null);
-  if(id==null)return;
-  state(get('turns'),true);
+  info.hidden=id==null;
+  if(info.hidden){info.textContent='';return}
   const t=map.turns[id-1];
-  root.querySelector('.an-turn-info').textContent=t?
+  info.textContent=t?
    input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · с оси на центр':
    'R '+km(t.turn.radius)+' · касательная '+direction(t.target)):
    'Т1 и Т3 → 090° · Т2 и Т4 → 270° · Т5 и Т6 → центр';
  }
  for(const b of buttons)b.onclick=()=>open(+b.dataset.turn);
- get('show').onclick=()=>selected===0?clear():open(0);
- for(const key of ['turns','towns','ring']){
+ for(const key of ['towns','ring']){
   const b=get(key);
   b.onclick=()=>{
    const on=!isOn(b);
-   if(!on&&key==='turns'&&selected!=null)clear();
    state(b,on);map.overlay(key,on);
   };
  }

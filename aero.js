@@ -157,7 +157,7 @@ export function mountAero(main,esc){
   const site=!!map.field.length;
   el('.an-turn-slot').innerHTML=turnCard(map.turns);
   el('.an-town-slot').innerHTML=townSearch(map.spots,site);
-  const turnState=bindApproaches(body,map,openTurn,()=>select(null));
+  const turnState=bindApproaches(body,map,openTurn);
   function toBoard(){
    if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
   }
@@ -215,7 +215,9 @@ export function mountAero(main,esc){
     ${z.approxCut?'<p class="an-warn">Пунктир обозначает приблизительный срез угла.</p>':''}`;
   }
   el('.an-key').hidden=!list.some(z=>z.target);
-  positionPanel(body,p,map,sub.signal,()=>select(null));select(null);layers.start();
+  positionPanel(body,p,map,sub.signal,()=>select(null));
+  if(site)openTurn(0);else select(null);
+  layers.start();
  }
  async function load(){
   let selected=null;
