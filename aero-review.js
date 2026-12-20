@@ -26,7 +26,7 @@ export function inspect(imageBox,profile,z,escape){
   const w=img.naturalWidth,h=img.naturalHeight,r=register(z,w/h);
   if(!r){get('label').hidden=true;return}
   const px=([u,v])=>[u*w,v*h],place=xy=>px(r.uv(xy));
-  const verts=outline(z).map(place);
+  const verts=outline(z,profile.center).map(place);
   const segment=(a,b,dashed)=>`<line x1="${a[0]}" x2="${b[0]}" y1="${a[1]}" y2="${b[1]}" stroke="#65ffff" stroke-width="4" ${dashed?'stroke-dasharray="11 10"':''}/>`;
   svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
   let drawing=verts.map((v,i)=>segment(v,verts[(i+1)%verts.length],z.approxCut&&i===2)).join('');

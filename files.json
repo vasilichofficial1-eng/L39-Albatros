@@ -1,6 +1,8 @@
 {
-  "revision": "r15",
+  "revision": "r16",
   "files": [
+    "aero-aircraft.js",
+    "aero-annotations.js",
     "aero-field.js",
     "aero-geo.js",
     "aero-layers.js",

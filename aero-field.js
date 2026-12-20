@@ -54,6 +54,11 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
  const a=screen(rows[0].xy),b=screen(rows[1].xy);
  const close=scale>19,big=scale>52;
  const hue='#ffd581';
+ const direction=Math.atan2(b[1]-a[1],b[0]-a[0]);
+ const along=[Math.cos(direction),Math.sin(direction)];
+ const normal=[-along[1],along[0]];
+ const shift=([x,y],v,n)=>[x+v[0]*n,y+v[1]*n];
+ const tick=(pt,n)=>[shift(pt,normal,-n),shift(pt,normal,n)];
  for(const [i,row] of rows.entries()){
   const path=row.axis.map(screen);
   line(path,'#081423dc',5);
@@ -62,17 +67,17 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
   for(let j=10;j<=50;j+=10){
    const [x,y]=path[j];
    if(x<0||x>width||y<0||y>height)continue;
-   line([[x,y-4],[x,y+4]],'#0a1b28',4);
-   line([[x,y-4],[x,y+4]],hue,1.6);
+   line(tick([x,y],4),'#0a1b28',4);
+   line(tick([x,y],4),hue,1.6);
    if((j===50&&scale>=2.2)||scale>6.8){
-    const u=Math.min(width-27,Math.max(27,x));
-    text(j+(j===50?' км':''),[u,y-14],hue,11);
+    const [ux,uy]=shift([x,y],normal,-(14+10*Math.abs(normal[0])));
+    text(j+(j===50?' км':''),[Math.min(width-19,Math.max(19,ux)),uy],hue,11);
    }
   }
   const [u,v]=path[0];
   if(!close&&scale>2.1&&u>=0&&u<=width){
    const offset=Math.min(72,Math.max(37,scale*9));
-   text(row.course,[u+dir*offset,v+16],hue,12,700);
+   text(row.course,shift(shift([u,v],along,dir*offset),normal,17),hue,12,700);
   }
  }
  line([a,b],'#081423',close?10:7);
@@ -82,10 +87,10 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
  for(const [i,row] of rows.entries()){
   const [x,y]=screen(row.xy),d=i===0?-1:1;
   const ink=active===i?'#ffdc87':'#fff';
-  line([[x,y-8],[x,y+8]],'#101926',5);line([[x,y-8],[x,y+8]],ink,2.6);
+  line(tick([x,y],8),'#101926',5);line(tick([x,y],8),ink,2.6);
   if(x>-5&&x<width+5){
-   const shift=big?0:d*9;
-   text((big?'ТП ':'')+row.course,[x+shift,y-24],ink,12,750);
+   const q=shift(shift([x,y],normal,-24-14*Math.abs(normal[0])),along,big?0:d*9);
+   text((big?'ТП ':'')+row.course,q,ink,12,750);
   }
   for(const [k,mark] of row.marks.entries()){
    const [u,v]=screen(mark.xy);
@@ -94,11 +99,12 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
    circle([u,v],7.5,'#0d2030','#091b2a',3);circle([u,v],6.5,c,null,2);
    if(k)circle([u,v],3,c,null,1);
    circle([u,v],1.6,null,c);
-   const labelY=v+(k?-1:1)*(big?29:32);
-   const labelX=Math.min(width-25,Math.max(25,u));
-   line([[u,v+(k?-9:9)],[labelX,labelY+(k?9:-9)]],c,1);
-   text(mark.name,[labelX,labelY],c,11,750);
-   if(big)text(Math.round(mark.distance).toLocaleString('ru-RU')+' м',[labelX,labelY+(k?-15:15)],c,11);
+   const sign=k?-1:1,off=sign*(30+12*Math.abs(normal[0]));
+   const [xx,yy]=shift([u,v],normal,off);
+   const labelX=Math.min(width-25,Math.max(25,xx));
+   line([shift([u,v],normal,sign*9),shift([labelX,yy],normal,-sign*9)],c,1);
+   text(mark.name,[labelX,yy],c,11,750);
+   if(big)text(Math.round(mark.distance).toLocaleString('ru-RU')+' м',[labelX,yy+(yy<v?-15:15)],c,11);
   }
  }
 }

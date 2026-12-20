@@ -4,6 +4,7 @@ import {credit} from './aero-satellite.js';
 export const bar=`<div class="an-layers">
  <div class="an-options" data-layers>
   <button type="button" data-layer="sat" aria-pressed="true">Спутник</button>
+  <button type="button" data-layer="labels" aria-pressed="true">Подписи</button>
   <button type="button" data-layer="grid" aria-pressed="false">Сетка</button>
   <button type="button" data-layer="line" aria-pressed="true">Ось</button>
   <button type="button" data-layer="field">Аэродром</button>
@@ -63,6 +64,10 @@ export function bindLayers(root,map,focus,report,signal){
  button('sat').onclick=()=>{
   const on=!isOn(button('sat'));toggle(button('sat'),on);
   map.layer(on);update();
+ };
+ button('labels').onclick=()=>{
+  const on=!isOn(button('labels'));toggle(button('labels'),on);map.labels(on);
+  el('.an-key').hidden=!on;
  };
  button('grid').onclick=()=>{
   const on=!isOn(button('grid'));toggle(button('grid'),on);map.grid(on);

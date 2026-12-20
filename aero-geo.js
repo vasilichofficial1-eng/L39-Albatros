@@ -32,7 +32,8 @@ export function corners(z){
 }
 // The optional chamfer is a visual estimate measured on the source.
 // The virtual corner is not part of the outline and is never a waypoint.
-export function outline(z){
+export function outline(z,center){
+ if(z.vertices)return z.vertices.map(ll=>project(center,ll));
  const [a,b,c,d]=corners(z);
  return z.approxCut?[a,b,mix(c,b,z.approxCut[0]),mix(c,d,z.approxCut[1]),d]:[a,b,c,d];
 }
@@ -65,7 +66,15 @@ export function validate(p){
     !between(norm(z.az[1]-z.az[0]),0.1,179.9)||
     !pair(z.km)||z.km[0]<=0||z.km[0]>=z.km[1]||z.km[1]>500)fail();
   ids.add(z.id);
+  if(z.exitM!=null&&(!Number.isInteger(z.exitM)||!between(z.exitM,0,30000)))fail();
+  if(z.target!=null&&(!pair(z.target)||!between(z.target[0],0,360)||!between(z.target[1],.01,500)))fail();
+  if(z.vertices!=null){
+   if(!Array.isArray(z.vertices)||!between(z.vertices.length,3,30)||z.approxCut||z.anchors||
+     z.vertices.some(pt=>!ll(pt)||Math.hypot(...project(p.center,pt))>550))fail();
+   if(new Set(z.vertices.map(v=>v.join(','))).size!==z.vertices.length)fail();
+  }
   if(z.approxCut!=null&&(!pair(z.approxCut)||!z.approxCut.every(f=>f>0&&f<1)))fail();
+  if(z.target&&!inOutline(polar(...z.target),outline(z,p.center)))fail();
   if(z.image!=null&&(typeof z.image!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(z.image)))fail();
   if(z.anchors!=null&&(!Array.isArray(z.anchors)||z.anchors.length!==4||!z.anchors.every(uv)))fail();
   if(z.places!=null){

@@ -69,8 +69,8 @@ test('Встроенный профиль открывается без импо
  const {profile,response}=await defaultZones();
  assert.equal(fetch.mock.calls.length,1);
  assert.equal(await response.text(),bytes);
- assert.deepEqual(profile.zones.map(z=>z.id),[1,3,4,5,6,7,8,9]);
- assert(profile.zones.every(z=>z.image?.startsWith('data:image/jpeg;base64,')&&z.anchors?.length===4));
+ assert.deepEqual(profile.zones.map(z=>z.id),[1,2,3,4,5,6,7,8,9]);
+ assert(profile.zones.filter(z=>z.id!==2).every(z=>z.image?.startsWith('data:image/jpeg;base64,')&&z.anchors?.length===4));
 });
 
 test('Повреждённая или неполная основная схема не считается загруженной',async t=>{

@@ -1,0 +1,144 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {geographic,outline,validate,polar,inOutline,project,radial} from '../aero-geo.js';
+import {camera,orientation,instruments,bearing} from '../aero-aircraft.js';
+import {example,positionPanel} from '../aero-position.js';
+import {chart} from '../aero-map.js';
+import {edgeAnchors} from '../aero-annotations.js';
+
+const data=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))));
+const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
+test('Девять заданных центров и высот, включая переход через север',()=>{
+ assert.deepEqual(data.zones.map(z=>[z.exitM,...z.target]),[
+  [1200,45,37],[1500,57,57],[1800,85,40],[2100,120,45],[2400,163,30],
+  [1500,206,30],[1800,250,40],[2100,285,40],[1500,355,22]
+ ]);
+ for(const zone of data.zones){
+  const t=polar(...zone.target);
+  assert(inOutline(t,outline(zone,data.center)));
+  const back=radial(project(data.center,geographic(data.center,t)));
+  close(back.az,zone.target[0]);close(back.km,zone.target[1]);
+ }
+});
+test('Контур №2 сохраняет исходные пять вершин отдельно от заданных границ',()=>{
+ const z=data.zones[1],vs=outline(z,data.center);
+ assert.deepEqual(z.az,[45,68]);assert.deepEqual(z.km,[48,65]);
+ assert.deepEqual(vs.map(v=>geographic(data.center,v).map(x=>+x.toFixed(6))),
+  [[46.090786,40.655402],[46.103146,40.900904],[46.242765,40.775715],[46.233693,40.607425],[46.135683,40.587837]]);
+ assert.deepEqual(edgeAnchors(z,vs,vs),[vs[3],vs[1]]);
+ close(radial(vs[1]).km,66.502227);
+ close(radial(vs[4]).km,47.04685);
+});
+test('Проверяются высота, центр, форма и координаты многоугольника',()=>{
+ const z=data.zones[1];
+ for(const change of [{vertices:[...z.vertices,z.vertices[0]]},{vertices:[[91,0],[1,1],[2,2]]},{vertices:[]},{exitM:'1200'},{exitM:-1},{target:[57,27]},{target:[3600,57]}])
+  assert.throws(()=>validate({...data,zones:[{...z,...change}]}));
+});
+test('При любом ПУ движение направлено вверх, экранная привязка и обратное преобразование сохраняются',()=>{
+ const center=[11.3,-4.2];
+ for(const up of [0,45,90,133,180,270,315,359.99,.01]){
+  const {screen,world}=camera(380,480,center,3.4,up);
+  assert.deepEqual(screen(center),[190,240]);
+  const p=polar(up,10).map((n,i)=>n+center[i]);
+  close(screen(p)[0],190);close(screen(p)[1],206);
+  for(const xy of [p,[0,0],[-123,33],[12,187]]){
+   const actual=world(screen(xy));close(actual[0],xy[0]);close(actual[1],xy[1]);
+  }
+ }
+ const south=camera(380,480,center,2,180).screen;
+ assert(south([center[0],center[1]+1])[1]>240);
+ const east=camera(380,480,center,2,90).screen;
+ assert(east([center[0],center[1]+1])[0]<190);
+});
+test('Неизвестные показания, нулевая скорость и потеря направления',()=>{
+ const f=instruments({heading:270,speed:50,altitude:1493.2,altitudeAccuracy:11.1});
+ assert.deepEqual(f,{speed:180,course:270,altitude:1493.2,vertical:12});
+ assert.equal(orientation(f,true,true),270);
+ assert.equal(orientation(f,false,true),0);assert.equal(orientation(f,true,false),0);
+ assert.equal(orientation(null,true,true),0);
+ for(const c of [{heading:null},{heading:NaN},{heading:90,speed:0},{heading:-1},{heading:360}]){
+  const m=instruments(c);assert.equal(m.course,null);assert.equal(orientation(m,true,true),0);
+  assert.equal(m.altitude,null);assert.equal(bearing(m.course),'—');
+ }
+ assert.equal(bearing(359.99),'000°');
+ assert.equal(instruments({heading:0,speed:1,altitude:0}).altitude,0);
+ assert.equal(example(20).demo,true);assert.notEqual(example(10).course,example(12).course);
+});
+
+function stub(t,name,value){
+ const orig=Object.getOwnPropertyDescriptor(globalThis,name);
+ Object.defineProperty(globalThis,name,{value,configurable:true});
+ t.after(()=>orig?Object.defineProperty(globalThis,name,orig):delete globalThis[name]);
+}
+const noop=()=>{};
+test('Сигнал устройства, отключение слежения, демо и отсутствие подмены данных',t=>{
+ const controller=new AbortController(),ui=new Map();
+ const el=k=>{
+  if(!ui.has(k))ui.set(k,{classList:{add:noop,remove:noop},setAttribute:noop,getBoundingClientRect:()=>({top:0})});
+  return ui.get(k);
+ };
+ let pos,mode,state,onMode,closed=false;
+ stub(t,'document',Object.assign(new EventTarget(),{hidden:false}));
+ stub(t,'window',Object.assign(new EventTarget(),{isSecureContext:true}));
+ stub(t,'navigator',{geolocation:{watchPosition(cb){pos=cb;return 10},clearWatch(id){closed=id===10}}});
+ const map={onMode(fn){onMode=fn},lock(follow,trackUp){mode={follow,trackUp};onMode(mode)},update(f){state=f}};
+ const nav=k=>el('[data-nav="'+k+'"]');
+ positionPanel({querySelector:el},data,map,controller.signal);
+ nav('pos').onclick();assert.deepEqual(mode,{follow:true,trackUp:true});
+ const now=Date.now();
+ const coords={latitude:data.center[0],longitude:data.center[1],accuracy:5,heading:89,speed:35,altitude:52};
+ pos({timestamp:now,coords});assert.equal(state.course,89);assert.equal(state.speed,126);
+ assert.equal(state.demo,undefined);
+ nav('turn').onclick();assert.deepEqual(mode,{follow:true,trackUp:false});
+ nav('turn').onclick();nav('locate').onclick();assert.deepEqual(mode,{follow:false,trackUp:true});
+ pos({timestamp:now+5,coords:{...coords,accuracy:501}});assert.equal(state,null);
+ nav('pos').onclick();assert(closed);assert.equal(state,null);
+ nav('demo').onclick();assert.equal(state.demo,true);assert.equal(el('.an-demo-flag').hidden,false);
+ pos({timestamp:now+10,coords});assert.equal(state.demo,true);
+ nav('pos').onclick();assert.equal(state,null);assert.equal(el('.an-demo-flag').hidden,true);
+ pos({timestamp:now-10001,coords});assert.equal(state,null);
+ controller.abort();assert.equal(state,null);
+});
+
+test('Карта на телефоне и компьютере, привязка при масштабе и смене направления',t=>{
+ const controller=new AbortController(),signal=controller.signal;
+ let paint,resize;
+ stub(t,'requestAnimationFrame',fn=>{paint=fn;return 1});
+ stub(t,'cancelAnimationFrame',noop);
+ stub(t,'ResizeObserver',class{constructor(fn){resize=fn}observe(){}disconnect(){}});
+ stub(t,'window',Object.assign(new EventTarget(),{devicePixelRatio:2}));
+ let w=355,h=465;
+ const labels=[],cards=[],anchors=[],rotations=[];
+ const ctx=new Proxy({fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
+  translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
+ const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
+ const chartUI=chart(canvas,data,noop,noop,signal);
+ chartUI.layer(false);
+ for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
+  [w,h]=size;labels.length=0;cards.length=0;resize();paint();
+  for(const z of data.zones){
+   assert(labels.some(([v])=>v===z.exitM+' м'));
+   assert(labels.some(([v])=>v===z.az.map(bearing).join('–')));
+   assert(labels.some(([v])=>v===bearing(z.target[0])+' · '+z.target[1]+' км'));
+  }
+  const boxes=cards.filter(c=>c[2]>30);
+  assert.equal(boxes.length,9);
+  for(const [x,y,dx,dy] of boxes)assert(x>=0&&y>=0&&x+dx<=w&&y+dy<=h);
+  boxes.forEach(([x,y,a,b],i)=>boxes.slice(i+1).forEach(([u,v,c,d])=>{
+   assert(x+a<=u||u+c<=x||v+d<=y||y+b<=v,JSON.stringify({size,i,x,y,u,v}));
+  }));
+ }
+ chartUI.select(data.zones[1]);labels.length=0;paint();
+ for(const value of ['045°','068°','057° · 57 км','1500 м'])assert(labels.some(([v])=>v===value),value);
+ chartUI.lock(true,true);
+ for(const course of [90,180,270,359.99,0]){
+  const pos={...example(2),course};
+  chartUI.update(pos,[pos.xy]);chartUI.zoom(1.2,[10,5]);
+  anchors.length=0;rotations.length=0;paint();
+  assert.deepEqual(anchors[0],[w/2,h/2]);close(rotations[0],0);close(rotations.at(-1),-course*Math.PI/180);
+ }
+ chartUI.update(null,[]);anchors.length=0;paint();
+ assert.equal(anchors.length,1);
+ controller.abort();
+});

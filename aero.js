@@ -1,8 +1,8 @@
-import {validate,limits,geographic,outline,norm,project,radial} from './aero-geo.js';
+import {validate,geographic,outline,norm,project,radial,polar} from './aero-geo.js';
 import {chart} from './aero-map.js';
 import {fieldCard,bar,sources,bindLayers} from './aero-layers.js';
 import {inspect} from './aero-review.js';
-import {positionPanel} from './aero-position.js';
+import {positionPanel,positionUI,followUI} from './aero-position.js';
 import {navOffline,localProfile,defaultZones} from './aero-store.js';
 
 const num=(v,d=1)=>v.toFixed(d).replace('.',',');
@@ -115,18 +115,19 @@ export function mountAero(main,esc){
   body.innerHTML=`<div class="an-grid">
    <div class="an-left">
     <div class="an-board">
-     <div class="an-chart-head"><div><strong class="an-title">Все зоны</strong><small>Истинный север ↑ · км</small></div>
+     <div class="an-chart-head"><div><strong class="an-title">Все зоны</strong><small class="an-orientation">Север вверх · км</small></div>
+      <div class="an-zoom"><button type="button" aria-label="Приблизить" data-nav="in">+</button><button type="button" aria-label="Отдалить" data-nav="out">−</button></div>
       <button type="button" data-nav="all" class="an-btn">Обзор</button></div>
      ${bar}
+     ${followUI}
      <div class="an-canvas"><canvas aria-label="Карта пилотажных зон. Выбрать зону можно кнопками в списке."></canvas>
-      <div class="an-zoom"><button type="button" aria-label="Приблизить" data-nav="in">+</button><button type="button" aria-label="Отдалить" data-nav="out">−</button></div>
+      <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
      </div>
+     <div class="an-key"><span><b>№</b> Высота выхода</span><span><i></i> Центр · Аз / D</span><span>Границы · Аз</span></div>
      ${sources}
      <div class="an-readout"><div class="an-measure"></div><button type="button" class="an-btn" data-nav="reset" hidden>Сброс</button></div>
     </div>
-    <div class="an-pos"><div class="an-flex"><strong class="an-status" role="status">Геопозиция выключена</strong>
-     <div class="an-tools"><button type="button" class="an-btn" data-nav="locate" hidden>К позиции</button><button type="button" class="an-btn" data-nav="pos" aria-pressed="false">Включить позицию</button></div>
-    </div><div class="an-values"></div></div>
+    ${positionUI}
    </div>
    <aside class="an-side">
     <div class="an-field-slot"></div>
@@ -135,10 +136,11 @@ export function mountAero(main,esc){
      <div class="an-detail"></div>
     </section>
     <details class="an-help"><summary>Как читать схему</summary>
-     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. Дальности соответствуют вершинам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Для совмещения со снимками контуры пересчитаны в Web Mercator. Между вершинами расстояние меняется.</p>
+     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. В верхней строке подписи показаны номер зоны и высота выхода, в средней — азимут и дальность центра, в нижней — граничные азимуты. Для зоны №2 задан контур по пяти координатам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Для совмещения со снимками контуры пересчитаны в Web Mercator. Между вершинами расстояние меняется.</p>
      <p>Нажмите по свободному месту для замера. Двигайте карту пальцем и меняйте масштаб двумя пальцами. «Обзор» возвращает все зоны.</p>
      <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
-     <p>Браузер выбирает источник позиции. Стрелка показывает путевой угол, круг — точку без известного направления. Высота относительно эллипсоида WGS 84. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
+     <p>«Включить позицию» закрепляет самолёт в центре. Карта поворачивается по направлению движения. Кнопка «Путь вверх» переключает ориентацию. Для перемещения карты отключите «Самолёт в центре». «Демо» показывает вымышленные данные без обращения к геопозиции.</p>
+     <p>ПУ — истинный путевой угол по данным устройства. Курс носа может отличаться из-за сноса. V — скорость относительно земли. H — высота над эллипсоидом WGS 84. Отсчёт высот выхода не задан. Сравнивать их с H напрямую нельзя. При отсутствии направления карта ориентируется на север, самолёт выделяется серым цветом и знаком вопроса. Прочерк означает отсутствие данных. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
      <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не передаёт трек поставщику снимков. Спутниковый фон загружается для фиксированного района. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
     </details>
    </aside></div>`;
@@ -161,36 +163,48 @@ export function mountAero(main,esc){
   el('[data-nav="in"]').onclick=()=>map.zoom(1.5);
   el('[data-nav="out"]').onclick=()=>map.zoom(1/1.5);
   el('[data-nav="all"]').onclick=()=>select(null);
-  for(const btn of main.querySelectorAll('[data-zone]'))btn.onclick=()=>select(list.find(z=>z.id===+btn.dataset.zone));
+  for(const btn of main.querySelectorAll('[data-zone]'))btn.onclick=()=>{
+   select(list.find(z=>z.id===+btn.dataset.zone));
+   if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
+  };
   function select(z){
    map.select(z);layers.side(null);measure();
    el('.an-title').textContent=z?'Зона №'+z.id:'Все зоны';
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
    if(!z){
     detail.innerHTML=`<p class="an-note">Выберите номер или нажмите на зону. Для замера нажмите по свободному месту карты.</p>
-     <table><thead><tr><th>№</th><th>Азимуты</th><th>Дальность</th></tr></thead><tbody>
-     ${list.map(t=>`<tr><td>${t.id}${t.approxCut?'*':''}</td><td>${t.az.map(az).join(' – ')}</td><td>${t.km.join('–')} км</td></tr>`).join('')}</tbody></table>
+     <table class="an-zone-table"><thead><tr><th>№</th><th>Выход</th><th>Центр · Аз / D</th><th>Границы</th></tr></thead><tbody>
+     ${list.map(t=>`<tr><td>${t.id}${t.approxCut?'*':''}</td><td>${t.exitM!=null?t.exitM+' м':'—'}</td>
+      <td>${t.target?az(t.target[0])+' / '+t.target[1]+' км':'—'}</td>
+      <td>${t.az.map(az).join('–')}<small>${t.km.join('–')} км</small></td></tr>`).join('')}</tbody></table>
      ${list.some(t=>t.approxCut)?'<p class="an-warn">* Срез угла нанесён приблизительно по снимку.</p>':''}`;
     return;
    }
-   const points=outline(z),cross=z.az[1]<z.az[0];
+   const points=outline(z,p.center),cross=z.az[1]<z.az[0];
+   const center=z.target?geographic(p.center,polar(...z.target)):null;
+   const computed=points.map(radial);
+   const extent=key=>[Math.min(...computed.map(v=>v[key])),Math.max(...computed.map(v=>v[key]))].map(v=>num(v,2)).join('–');
    const labels=(z.places||[]).map(t=>{
     const r=radial(project(p.center,t.coord));
     return `<tr><td>${esc(t.name)}</td><td>${r.az==null?'—':num(r.az)+'°'}</td><td>${num(r.km,1)}</td></tr>`;
    });
    detail.innerHTML=`<div class="an-pair"><div>А истинный<b>${z.az.map(az).join(' – ')}</b></div><div>Дальность<b>${z.km.join('–')} км</b></div></div>
+    ${z.target||z.exitM!=null?`<div class="an-pair an-heights"><div>Центр · Аз / D<b>${z.target?az(z.target[0])+' / '+z.target[1]+' км':'—'}</b></div><div>Высота выхода<b>${z.exitM!=null?z.exitM+' м':'—'}</b></div></div>`:''}
+    ${center?`<p class="an-note">Центр · ${coord(center,6)}</p>`:''}
+    ${z.vertices?`<p class="an-warn">Контур построен по ${points.length} точкам. По вершинам получаются ${extent('az')}° и ${extent('km')} км. На карте подписаны заданные границы.</p>`:''}
     ${cross?'<p class="an-note">Сектор пересекает 000°.</p>':''}
     ${z.approxCut?'<p class="an-warn">Пунктир — срез по снимку. Точные координаты двух вершин неизвестны.</p>':''}
     ${z.image?'<button type="button" class="an-shot" data-nav="review"><img alt=""><span>Сверить со снимком ↗</span></button>':''}
     ${labels.length?`<table><thead><tr><th>Ориентир</th><th>А ист.</th><th>Д, км</th></tr></thead><tbody>${labels.join('')}</tbody></table>`:''}
-    <details><summary>Расчётные вершины</summary>
-    ${points.map((xy,i)=>`<p>${i+1} · ${z.approxCut&&(i===2||i===3)?'Срез · требуется уточнение':coord(geographic(p.center,xy),5)}</p>`).join('')}
+    <details><summary>${z.vertices?'Исходные вершины':'Расчётные вершины'}</summary>
+    ${points.map((xy,i)=>`<p>${i+1} · ${z.approxCut&&(i===2||i===3)?'Срез · требуется уточнение':coord(z.vertices?.[i]||geographic(p.center,xy),6)}</p>`).join('')}
     <p>Стороны соединены прямыми. Координаты выведены для сверки.</p></details>`;
    if(z.image){
     el('.an-shot img').src=z.image;
     el('[data-nav="review"]').onclick=()=>inspect(main,p,z,esc);
    }
   }
+  el('.an-key').hidden=!list.some(z=>z.target);
   positionPanel(body,p,map,sub.signal);select(null);layers.start();
  }
  async function load(){

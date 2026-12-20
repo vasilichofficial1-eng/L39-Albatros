@@ -98,11 +98,21 @@ export function satellite(view,refresh,report,signal){
  }
  window.addEventListener('online',()=>{if(attempted&&tiles.some(t=>!t.saved))load()},{signal});
  signal.addEventListener('abort',()=>{for(const t of tiles){t.img?.close?.();t.img=null}},{once:true});
- function draw(ctx,screen,scale,w,h){
+ function draw(ctx,screen,scale,w,h,angle=0){
+  const theta=-angle*Math.PI/180;
   let visible=0;
   for(const t of paintOrder){
    if(!t.img)continue;
    const [x,y]=screen([t.left,t.top]),size=t.span*scale;
+   if(angle){
+    const [cx,cy]=screen([t.left+t.span/2,t.top-t.span/2]);
+    const radius=size*(Math.abs(Math.cos(theta))+Math.abs(Math.sin(theta)))/2;
+    if(cx-radius>=w||cy-radius>=h||cx+radius<=0||cy+radius<=0)continue;
+    ctx.save();ctx.translate(x,y);ctx.rotate(theta);
+    // Overlap only the subpixel seam introduced by antialiasing.
+    ctx.drawImage(t.img,-.35,-.35,size+.7,size+.7);ctx.restore();
+    visible++;continue;
+   }
    if(x>=w||y>=h||x+size<=0||y+size<=0)continue;
    const l=Math.round(x),r=Math.round(x+size),u=Math.round(y),d=Math.round(y+size);
    ctx.drawImage(t.img,l,u,r-l,d-u);visible++;

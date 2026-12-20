@@ -41,7 +41,7 @@ test('Снимки покрывают все зоны, обе части оси 
  assert.equal(tiles.length,126);
  assert.equal(new Set(tiles.map(t=>t.url)).size,tiles.length);
  const covered=([x,y],z)=>tiles.some(t=>t.z===z&&x>=t.left&&x<=t.left+t.span&&y<=t.top&&y>=t.top-t.span);
- for(const z of profile.zones)for(const v of outline(z)){
+ for(const z of profile.zones)for(const v of outline(z,profile.center)){
   const p=view.fromRadial(v);
   assert.ok(covered(p,11));
   const q=view.toRadial(p);
