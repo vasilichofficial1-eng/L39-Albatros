@@ -1,11 +1,11 @@
-import {bank,bankRadius,speed} from './aero-turns.js';
+import {starts,speed} from './aero-turns.js';
 import {bearing} from './aero-aircraft.js';
 
 const km=n=>(n/1000).toFixed(3).replace('.',',')+' км';
 const side=t=>t.sign===-1?'влево':'вправо';
 const course=t=>t.side===0?'090°':'270°';
 const direction=n=>n.toFixed(2).padStart(6,'0').replace('.',',')+'°';
-const input=t=>`А ${bearing(t.az)} · ${t.km} км · вход ${bearing(t.heading)} · ${side(t)}`;
+const input=t=>`А ${bearing(t.az)} · ${t.km} км · вход ${t.toCenter?direction(t.heading):bearing(t.heading)} · ${side(t)}`;
 
 export const toolsBar=`<div class="an-overlay-tools" hidden>
  <button type="button" data-overlay="show">Заходы</button>
@@ -15,9 +15,8 @@ export const toolsBar=`<div class="an-overlay-tools" hidden>
 </div>
 <div class="an-turn-focus" hidden>
  <div class="an-turn-choice">
-  <button type="button" data-turn="0">Все 4</button>
-  ${[1,2,3,4].map(id=>`<button type="button" data-turn="${id}" aria-label="Заход №${id}">Т${id}</button>`).join('')}
-  <button type="button" data-compare aria-pressed="false" title="Добавить пунктирную дугу при 20°">+ 20°</button>
+  <button type="button" data-turn="0">Все ${starts.length}</button>
+  ${starts.map(t=>`<button type="button" data-turn="${t.id}" aria-label="${t.toCenter?'Разворот на центр':'Заход'} №${t.id}">Т${t.id}</button>`).join('')}
  </div>
  <div class="an-turn-info"></div>
 </div>`;
@@ -25,19 +24,14 @@ export const toolsBar=`<div class="an-overlay-tools" hidden>
 export function turnCard(turns){
  if(!turns.length)return '';
  return `<section class="an-list an-approaches">
-  <div class="an-flex"><h2>Точки захода</h2><span>${speed} км/ч</span></div>
+  <div class="an-flex"><h2>Заходы и развороты</h2><span>${speed} км/ч</span></div>
   <div class="an-turn-list">
-  ${turns.map(t=>`<button type="button" data-turn="${t.id}" aria-pressed="false">
-   <b>Т${t.id}</b><span>${input(t)}<small>На ${course(t)} · R ${km(t.turn.radius)}</small></span>
-   <i>›</i></button>`).join('')}
+   ${[false,true].map(back=>`<h3>${back?'На центр аэродрома':'К оси ВПП'}</h3>
+   ${turns.filter(t=>!!t.toCenter===back).map(t=>`<button type="button" data-turn="${t.id}" aria-pressed="false">
+    <b>Т${t.id}</b><span>${input(t)}<small>${back?'Крен '+t.bank+'°':'На '+course(t)} · R ${km(t.turn.radius)}</small></span>
+    <i>›</i></button>`).join('')}`).join('')}
   </div>
-  <p class="an-note">Розовые дуги касаются оси через точки посадки. 090° и 270° — обозначения сторон. Угол касательной рассчитан по координатам.</p>
-  <details><summary>Сравнение с креном 20°</summary>
-   <p>Для ${speed} км/ч истинной воздушной скорости в штиль при крене ${bank}° расчётный радиус составляет ${km(bankRadius)}. Пунктир «+ 20°» показывает этот вариант. У сплошных дуг радиусы подобраны по условию касания, крен отличается от 20°.</p>
-   <table><thead><tr><th>№</th><th>Касательная</th><th>Зазор при 20°</th></tr></thead>
-   <tbody>${turns.map(t=>`<tr><td>Т${t.id}</td><td>${direction(t.target)}</td><td>≈ ${Math.round(Math.abs(t.comparison.gap))} м</td></tr>`).join('')}</tbody></table>
-   <p>Зазор — кратчайшее расстояние между окружностью при 20° и осью в модели. Значения относятся к заданным точкам. Не учтены ветер, ввод и вывод из крена, профиль высоты и препятствия.</p>
-  </details>
+  <p class="an-note">Т1–Т4 касаются оси ВПП. Для Т5 и Т6 вход параллелен оси, выход по касательной на центр. Расчёт для штиля, без учёта ввода и вывода из крена.</p>
   <p class="an-warn">Только для наземного разбора. Не использовать для выполнения захода.</p>
  </section>`;
 }
@@ -45,7 +39,7 @@ export function turnCard(turns){
 export function bindApproaches(root,map,open,clear){
  if(!map.turns.length)return ()=>{};
  const get=k=>root.querySelector('[data-overlay="'+k+'"]');
- const compare=root.querySelector('[data-compare]'),box=root.querySelector('.an-turn-focus');
+ const box=root.querySelector('.an-turn-focus');
  const state=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
  root.querySelector('.an-overlay-tools').hidden=false;
@@ -55,13 +49,13 @@ export function bindApproaches(root,map,open,clear){
   selected=id;box.hidden=id==null;
   for(const b of buttons)state(b,+b.dataset.turn===id);
   state(get('show'),id!=null);
-  if(id==null){state(compare,false);map.compare(false);return}
+  if(id==null)return;
   state(get('turns'),true);
   const t=map.turns[id-1];
-  root.querySelector('.an-turn-info').textContent=(t?
-   input(t)+' · R '+km(t.turn.radius)+' · касательная '+direction(t.target):
-   'Т1 и Т3 → 090° · Т2 и Т4 → 270° · 350 км/ч')+
-   (isOn(compare)?' · Пунктир 20°'+(t?' · зазор ≈ '+Math.round(Math.abs(t.comparison.gap))+' м':''):' · Касание по координатам');
+  root.querySelector('.an-turn-info').textContent=t?
+   input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · на центр':
+   'R '+km(t.turn.radius)+' · касательная '+direction(t.target)):
+   'Т1 и Т3 → 090° · Т2 и Т4 → 270° · Т5 и Т6 → центр';
  }
  for(const b of buttons)b.onclick=()=>open(+b.dataset.turn);
  get('show').onclick=()=>selected===0?clear():open(0);
@@ -73,9 +67,6 @@ export function bindApproaches(root,map,open,clear){
    state(b,on);map.overlay(key,on);
   };
  }
- compare.onclick=()=>{
-  const on=!isOn(compare);state(compare,on);map.compare(on);update(selected);
- };
  return update;
 }
 
@@ -98,33 +89,38 @@ export function drawRing(ring,screen,scale,w,h,line,text,reserved){
   reserved.push([x-22,y-9,44,18]);break;
  }
 }
-export function drawTurns(turns,id,showCompare,screen,scale,w,h,line,circle,text,reserved){
+export function drawTurns(turns,links,id,screen,scale,w,h,line,circle,text,reserved){
  const marked=[],detail=id!=null||scale>5;
- for(const t of turns){
-  if(id&&t.id!==id)continue;
-  const points=t.curve.map(screen),start=points[0],finish=points.at(-1);
-  const [x,y]=start;
-  if(id){
+ const stroke=pts=>{
+  line(pts,'#231628',detail?5:3.4);
+  line(pts,accent,detail?2.6:1.8);
+ };
+ for(const {from,to,points} of links){
+  if(!id||from===id||to===id)stroke(points.map(screen));
+ }
+ const visible=turns.filter(t=>!id||t.id===id);
+ for(const t of visible){
+  if(id||t.toCenter){
    const path=t.finalLine.map(screen);
-   line(path,'#21172b',5);line(path,accent,2.6);
-   arrow(path,Math.floor(path.length*.39),accent,line);
+   stroke(path);
+   if(detail)arrow(path,Math.floor(path.length*.39),accent,line);
   }
-  line(points,'#231628',detail?5:3.4);
-  line(points,accent,detail?2.6:1.8);
-  if(showCompare){
-   const ref=t.reference.map(screen);
-   line(ref,'#121820',4,[5,5]);line(ref,'#f7fbff',1.9,[5,5]);
-   circle(ref.at(-1),3,'#fff','#152133',1.4);
-  }
+  const points=t.curve.map(screen);
+  stroke(points);
   if(detail){
    arrow(points,Math.floor(points.length*.49),accent,line);
-   circle(finish,3.8,'#1e1623','#fff',1.7);
+   circle(points.at(-1),3.8,'#1e1623','#fff',1.7);
   }
+ }
+ // Draw all start markers last so no connecting leg covers a point.
+ for(const t of visible){
+  const start=screen(t.xy),[x,y]=start;
   if(x<-5||x>w+5||y<-5||y>h+5)continue;
   circle(start,detail?5:2.6,'#251528',accent,detail?2:1.2);
   marked.push({pos:start,id:t.id});
   if(!detail)continue;
-  const u=Math.max(18,Math.min(w-18,x)),v=y+(t.id===2?19:-19);
+  const u=Math.max(18,Math.min(w-18,x+(t.id===5?10:t.id===6?-10:0)));
+  const v=y+([2,6].includes(t.id)?19:-19);
   if(v<10||v>h-10)continue;
   text('Т'+t.id,[u,v],accent,13,800);
   marked.push({pos:[u,v],id:t.id});

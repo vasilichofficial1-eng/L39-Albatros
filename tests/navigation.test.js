@@ -139,6 +139,24 @@ test('Карта на телефоне и компьютере, привязка
    assert(x+a<=u||u+c<=x||v+d<=y||y+b<=v,JSON.stringify({size,i,x,y,u,v}));
   }));
  }
+ // Check legibility and hit areas on a narrow overview and the full layout.
+ for(const layout of [[300,430],[390,485],[880,560]]){
+  [w,h]=layout;resize();chartUI.approach(0);labels.length=0;paint();
+  for(const t of chartUI.turns){
+   const tag=labels.find(([v])=>v==='Т'+t.id);
+   assert(tag&&tag[1]>10&&tag[1]<w-10&&tag[2]>8&&tag[2]<h-8);
+  }
+  for(const id of [5,6]){
+   chartUI.approach(id);labels.length=0;paint();
+   for(const title of ['Т'+id,'ЦЕНТР']){
+    const tag=labels.find(([v])=>v===title);
+    assert(tag&&tag[1]>=0&&tag[1]<=w&&tag[2]>=0&&tag[2]<=h);
+   }
+  }
+ }
+ chartUI.overlay('turns',false);labels.length=0;paint();
+ assert(!labels.some(([v])=>/^Т[1-6]$/.test(v)));
+ chartUI.overlay('turns',true);
  chartUI.select(data.zones[1]);labels.length=0;paint();
  for(const value of ['045°','068°','057° · 57 км','1500 м'])assert(labels.some(([v])=>v===value),value);
  chartUI.lock(true,true);

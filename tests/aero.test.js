@@ -51,7 +51,7 @@ test('Невалидные, старые и неточные позиции ск
 test('Навигатор доступен из справочника и включён в опись офлайн-файлов',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  const {files}=JSON.parse(read('files.json'));
- for(const f of ['aero.css','aero.js','aero-geo.js','aero-map.js','aero-store.js','aero-review.js','aero-position.js','lib/geodesic-2.2.js'])assert(files.includes(f));
+ for(const f of ['aero.css','aero.js','aero-geo.js','aero-map.js','aero-store.js','aero-turns.js','aero-approaches.js','aero-position.js','lib/geodesic-2.2.js'])assert(files.includes(f));
  assert(read('app.js').includes('href="#aero"'));
  assert(read('index.html').includes('href="aero.css"'));
 });
@@ -70,7 +70,10 @@ test('Встроенный профиль открывается без импо
  assert.equal(fetch.mock.calls.length,1);
  assert.equal(await response.text(),bytes);
  assert.deepEqual(profile.zones.map(z=>z.id),[1,2,3,4,5,6,7,8,9]);
- assert(profile.zones.filter(z=>z.id!==2).every(z=>z.image?.startsWith('data:image/jpeg;base64,')&&z.anchors?.length===4));
+ assert(profile.zones.every(z=>!z.image&&!z.anchors&&(z.places||[]).every(p=>!p.uv)));
+ assert(!manifest.files.includes('aero-review.js'));
+ assert(!/an-shot|data-nav="review"|z\.image|aero-review/.test(read('aero.js')));
+ assert(bytes.length<25000);
 });
 
 test('Повреждённая или неполная основная схема не считается загруженной',async t=>{

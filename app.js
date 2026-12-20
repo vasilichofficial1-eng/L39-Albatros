@@ -97,7 +97,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.15</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.16</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={aero:'Аэронавигатор',method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);

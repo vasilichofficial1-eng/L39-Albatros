@@ -4,20 +4,21 @@ import {readFileSync} from 'node:fs';
 import {WGS84} from '../lib/geodesic-2.2.js';
 import {fieldCenter,landings,projection} from '../aero-field.js';
 import {norm,polar,outline,inOutline} from '../aero-geo.js';
-import {makeTurns,bankRadius,ring15,speed,bank} from '../aero-turns.js';
+import {makeTurns,overlay,bankRadius,ring15,speed,bank} from '../aero-turns.js';
+import {turnCard,toolsBar} from '../aero-approaches.js';
 import {placesFor} from '../aero-places.js';
 import {tilePlan,detailPlan,satellite} from '../aero-satellite.js';
 import {camera} from '../aero-aircraft.js';
-const turns=makeTurns(),view=projection(fieldCenter);
+const turns=makeTurns(),approaches=turns.filter(t=>!t.toCenter),returns=turns.filter(t=>t.toCenter),view=projection(fieldCenter);
 const zones=JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))).zones;
 const near=(x,y,eps=.00001)=>assert.ok(Math.abs(x-y)<eps,`${x} != ${y}`);
 const inverse=(x,y)=>WGS84.Inverse(...x,...y);
 const sameBearing=(a,b)=>near(norm(a-b+180)-180,0);
 test('Центр зоны 4, четыре точки начала, курс и направление по исходным данным',()=>{
  assert.deepEqual(zones[3].target,[120,40]);assert(inOutline(polar(120,40),outline(zones[3])));
- assert.equal(speed,350);assert.equal(bank,20);near(bankRadius,2648.16196375);
+ assert.equal(speed,350);assert.equal(approaches.length,4);
  const inputs=[[285,22,285,-1,0],[105,22,105,-1,1],[290,17,270,-1,0],[70,17,90,1,1]];
- turns.forEach(({start,heading,sign,side,turn},i)=>{
+ approaches.forEach(({start,heading,sign,side,turn},i)=>{
   const p=inverse(fieldCenter,start);
   near(p.s12,inputs[i][1]*1000);sameBearing(p.azi1,inputs[i][0]);
   assert.deepEqual([heading,sign,side],inputs[i].slice(2));
@@ -26,7 +27,7 @@ test('Центр зоны 4, четыре точки начала, курс и �
  });
 });
 test('Путь каждого разворота заканчивается касательно на продолжении оси с нужной стороны',()=>{
- for(const {start,sign,side,target,turn,final} of turns){
+ for(const {start,sign,side,target,turn,final} of approaches){
   assert.deepEqual(turn.path[0],start);
   assert.deepEqual(turn.path.at(-1),final[0]);
   assert.deepEqual(final.at(-1),landings[side].point);
@@ -40,20 +41,54 @@ test('Путь каждого разворота заканчивается ка
   for(const pt of final.slice(1))sameBearing(inverse(turn.foot,pt).azi1,tangent);
  }
 });
-test('Сравнительные дуги сохраняют радиус 20° и не подменяют точку касания',()=>{
- assert.deepEqual(turns.map(t=>Math.round(t.turn.radius)),[2650,2831,2706,2928]);
- assert.deepEqual(turns.map(t=>Math.round(t.comparison.gap)),[4,361,115,559]);
- for(const t of turns){
-  const ref=t.comparison;
-  for(const p of ref.path)near(inverse(ref.centre,p).s12,bankRadius);
-  near(inverse(ref.foot,ref.path.at(-1)).s12,ref.gap);
+test('Т5 и Т6 на радиалах 12 км, вход параллелен ВПП, правая дуга и касательная до центра',()=>{
+ assert.equal(bank,30);assert.equal(returns.length,2);near(bankRadius,1669.440860702);
+ const axis=inverse(landings[0].point,landings[1].point);
+ for(const [i,t] of returns.entries()){
+  const {start,turn,heading,target,sign,final}=t;
+  assert.equal(t.id,i+5);assert.equal(t.bank,30);assert.equal(sign,1);
+  near(inverse(fieldCenter,start).s12,12000);sameBearing(inverse(fieldCenter,start).azi1,[90,270][i]);
+  const tangent=norm(inverse(start,turn.centre).azi1-90);
+  sameBearing(tangent,heading);
+  // Independent comparison near the point on the extended axis of the same longitude.
+  const axisDir=WGS84.Direct(...landings[0].point,axis.azi1,axis.s12/2+(i?-12000:12000)).azi2;
+  near(heading,norm(axisDir+180*i),.002);
+  assert(turn.sweep>180&&turn.sweep<210);
+  near(turn.radius,bankRadius);assert.deepEqual(turn.path[0],start);
+  let angle=inverse(turn.centre,start).azi1;
+  for(const p of turn.path.slice(1)){
+   const g=inverse(turn.centre,p);near(g.s12,bankRadius,.0001);
+   const delta=norm(g.azi1-angle);
+   assert(delta>0&&delta<=1.00001);angle=g.azi1;
+  }
+  assert.deepEqual(turn.path.at(-1),turn.foot);
+  assert.deepEqual(final[0],turn.foot);assert.deepEqual(final.at(-1),fieldCenter);
+  sameBearing(target,inverse(turn.centre,turn.foot).azi2+90);
+  for(const p of final.slice(1))sameBearing(inverse(turn.foot,p).azi1,target);
  }
+});
+test('Связи идут от Т3 к Т4 и от Т2 и Т3 к центру, радиусы четырёх исходных дуг сохранены',()=>{
+ assert.deepEqual(approaches.map(t=>Math.round(t.turn.radius)),[2650,2831,2706,2928]);
+ const {paths,links}=overlay(view);
+ assert.deepEqual(links.map(l=>[l.from,l.to]),[[3,4],[2,0],[3,0]]);
+ for(const {from,to,points} of links){
+  const start=paths[from-1].start;
+  assert.deepEqual(points[0],paths[from-1].xy);
+  assert.deepEqual(points.at(-1),to?paths[to-1].xy:view.toMap(fieldCenter));
+  const dir=inverse(start,to?paths[to-1].start:fieldCenter).azi1;
+  for(const point of points.slice(1))sameBearing(inverse(start,view.toLL(point)).azi1,dir);
+ }
+ const html=turnCard(paths)+toolsBar;
+ assert(!/data-compare|20°|Сравнение с креном/.test(html));
+ assert(!paths.some(t=>'comparison' in t||'reference' in t));
+ for(const t of turns)assert.equal(html.split('data-turn="'+t.id+'"').length,3);
+ assert(html.includes('Все 6')&&html.includes('Крен 30°'));
 });
 test('Окружность 15 км и покрытие всех дуг детальной офлайн-полосой',()=>{
  const ring=ring15();assert.equal(ring.length,360);
  ring.forEach((pt,i)=>{const g=inverse(fieldCenter,pt);near(g.s12,15000);sameBearing(g.azi1,i)});
  const tiles=tilePlan().filter(t=>t.z===13);
- for(const t of turns)for(const ll of [...t.turn.path,...t.comparison.path,...t.final]){
+ for(const t of turns)for(const ll of [...t.turn.path,...t.final]){
   const [x,y]=view.toMap(ll);
   assert(tiles.some(q=>q.left<=x&&x<=q.left+q.span&&y<=q.top&&y>=q.top-q.span));
  }

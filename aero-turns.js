@@ -8,9 +8,11 @@ export const starts=[
  {id:1,az:285,km:22,heading:285,sign:-1,side:0},
  {id:2,az:105,km:22,heading:105,sign:-1,side:1},
  {id:3,az:290,km:17,heading:270,sign:-1,side:0},
- {id:4,az:70,km:17,heading:90,sign:1,side:1}
+ {id:4,az:70,km:17,heading:90,sign:1,side:1},
+ {id:5,az:90,km:12,sign:1,toCenter:true},
+ {id:6,az:270,km:12,sign:1,toCenter:true}
 ];
-export const speed=350,bank=20;
+export const speed=350,bank=30;
 const radians=Math.PI/180;
 export const bankRadius=(speed/3.6)**2/(9.80665*Math.tan(bank*radians));
 const west=landings[0].point;
@@ -32,7 +34,24 @@ function normalFoot(centre){
  throw Error('Не удалось проверить перпендикуляр к оси');
 }
 
-function solve(entry){
+function arc(start,sign,q){
+ const a=WGS84.Inverse(...q.centre,...start).azi1;
+ const b=WGS84.Inverse(...q.centre,...q.foot).azi1;
+ const sweep=norm(sign*(b-a)),n=Math.ceil(sweep);
+ const path=Array.from({length:n+1},(_,i)=>direct(q.centre,a+sign*sweep*i/n,q.radius));
+ path[0]=start;path[n]=q.foot;
+ return {...q,path,sweep};
+}
+
+// Draw sampled WGS 84 geodesics, including both original endpoints.
+function segment(a,b){
+ const g=WGS84.Inverse(...a,...b);
+ const points=Array.from({length:65},(_,i)=>direct(a,g.azi1,g.s12*i/64));
+ points[0]=a;points[64]=b;
+ return points;
+}
+
+function approach(entry){
  const {az,km,heading,sign,side}=entry;
  const start=direct(fieldCenter,az,km*1000);
  function at(radius){
@@ -48,29 +67,39 @@ function solve(entry){
   const r=(lo+hi)/2;
   if(at(r).gap>0)lo=r;else hi=r;
  }
- const exact=at((lo+hi)/2);
- function arc(q){
-  const a=WGS84.Inverse(...q.centre,...start).azi1;
-  const b=WGS84.Inverse(...q.centre,...q.foot).azi1;
-  const sweep=norm(sign*(b-a)),n=Math.ceil(sweep);
-  const path=Array.from({length:n+1},(_,i)=>direct(q.centre,a+sign*sweep*i/n,q.radius));
-  path[0]=start;
-  if(q===exact)path[n]=q.foot;
-  return {...q,path,sweep};
+ const turn=arc(start,sign,at((lo+hi)/2));
+ const target=norm(turn.east+side*180);
+ return {...entry,start,target,turn,final:segment(turn.foot,landings[side].point)};
+}
+
+// Keep the 12 km radial fixed. Transport the runway direction along the
+// shortest normal to the start, so the inbound tangent is parallel to the axis.
+function returnToCenter(entry){
+ const {az,km,sign}=entry;
+ const start=direct(fieldCenter,az,km*1000);
+ const axisPoint=normalFoot(start);
+ const normal=WGS84.Inverse(...axisPoint.foot,...start);
+ const heading=norm(axisPoint.east+normal.azi2-normal.azi1+(az===270?180:0));
+ const radius=bankRadius,centre=direct(start,heading+sign*90,radius);
+ const toward=WGS84.Inverse(...centre,...fieldCenter);
+ if(toward.s12<=radius)throw Error('Нет внешней касательной к центру');
+ // At the exit the radius is perpendicular to the geodesic to the field.
+ // Choose the tangent in the direction of motion, never the opposite ray.
+ let lo=0,hi=90;
+ for(let i=0;i<42;i++){
+  const a=(lo+hi)/2;
+  const p=WGS84.Direct(...centre,toward.azi1-sign*a,radius);
+  const line=WGS84.Inverse(p.lat2,p.lon2,...fieldCenter);
+  if(Math.cos((line.azi1-p.azi2)*radians)>0)lo=a;else hi=a;
  }
- const target=norm(exact.east+side*180);
- const turn=arc(exact),comparison=arc(at(bankRadius));
- const end=side===0?0:axis.s12;
- const final=Array.from({length:65},(_,i)=>{
-  const p=along(exact.m+(end-exact.m)*i/64);
-  return [p.lat2,p.lon2];
- });
- final[0]=turn.foot;final[64]=landings[side].point;
- return {...entry,start,target,turn,comparison,final};
+ const foot=direct(centre,toward.azi1-sign*(lo+hi)/2,radius);
+ const target=norm(WGS84.Inverse(...foot,...fieldCenter).azi1);
+ const turn=arc(start,sign,{centre,foot,radius});
+ return {...entry,heading,start,bank,target,turn,final:segment(foot,fieldCenter)};
 }
 
 export function makeTurns(){
- return starts.map(solve);
+ return starts.map(t=>t.toCenter?returnToCenter(t):approach(t));
 }
 export function ring15(){
  return Array.from({length:360},(_,a)=>direct(fieldCenter,a,15000));
@@ -79,8 +108,12 @@ export function overlay(view=projection(fieldCenter)){
  const toMap=view.toMap;
  const paths=makeTurns().map(t=>({
   ...t,xy:toMap(t.start),axis:toMap(t.turn.foot),
-  curve:t.turn.path.map(toMap),finalLine:t.final.map(toMap),
-  reference:t.comparison.path.map(toMap)
+  curve:t.turn.path.map(toMap),finalLine:t.final.map(toMap)
  }));
- return {paths,ring:ring15().map(toMap)};
+ // 0 denotes the zone origin, which is distinct from both landing points.
+ const node=id=>id?paths[id-1].start:fieldCenter;
+ const links=[[3,4],[2,0],[3,0]].map(([from,to])=>({
+  from,to,points:segment(node(from),node(to)).map(toMap)
+ }));
+ return {paths,links,ring:ring15().map(toMap)};
 }

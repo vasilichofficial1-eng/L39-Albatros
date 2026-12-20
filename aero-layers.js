@@ -9,10 +9,17 @@ export const bar=`<div class="an-layers">
   <button type="button" data-layer="line" aria-pressed="true">Ось</button>
   <button type="button" data-layer="field">Аэродром</button>
  </div>
+ <div class="an-terrain" role="group" aria-label="Наземные ориентиры">
+  <button type="button" data-terrain="road" aria-pressed="true"><i></i>Трассы</button>
+  <button type="button" data-terrain="rail" aria-pressed="true" aria-label="Железные дороги"><i></i>Ж/д</button>
+  <button type="button" data-terrain="river" aria-pressed="true"><i></i>Реки</button>
+ </div>
  <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
  <a class="an-google" data-map-link rel="noopener noreferrer" target="_blank" title="Открыть видимый участок в Google Maps" href="https://www.google.com/maps/">Google Maps ↗</a>
  </div>`;
-export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-hd" hidden></div><div class="an-credits">${credit}</div></div>`;
+export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-hd" hidden></div><div class="an-ground-state" hidden></div>
+ <div class="an-credits"><div class="an-imagery-credit">${credit}</div>
+ <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> (ODbL)</div></div>`;
 const dist=m=>Math.round(m).toLocaleString('ru-RU')+' м';
 const number=n=>n.toFixed(2).replace('.',',');
 const link=(p,name)=>`<a target="_blank" rel="noopener noreferrer" href="${googleLink(p,17)}" title="${p.join(', ')} · Google Maps">${name} ↗</a>`;
@@ -43,18 +50,23 @@ export function bindLayers(root,map,focus,report,signal){
  const el=s=>root.querySelector(s),button=k=>el('[data-layer="'+k+'"]');
  const toggle=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
- const note=el('.an-sat-state'),credits=el('.an-credits'),google=el('[data-map-link]');
+ const note=el('.an-sat-state'),terrain=el('.an-ground-state'),credits=el('.an-imagery-credit'),google=el('[data-map-link]');
  const site=map.field.length>0;
  let status=null,inView=false;
  if(!site){
   for(const key of ['sat','line','field'])button(key).hidden=true;
-  el('.an-sources').hidden=true;toggle(button('grid'),true);map.grid(true);
+  el('.an-sources').hidden=true;el('.an-terrain').hidden=true;toggle(button('grid'),true);map.grid(true);
  }
  function update(){
   if(!site||!status)return;
   const {running,seen,saved,total}=status,show=isOn(button('sat'));
   const complete=saved===total;
   credits.hidden=!show;
+  const f=status.features;
+  terrain.hidden=!f||f.saved===f.total;
+  if(f&&!terrain.hidden)terrain.textContent=f.running?'Трассы, ж/д, реки · загрузка '+f.seen+' из '+f.total:
+   'Ориентиры · сохранено '+f.saved+' из '+f.total+'. Для повтора нажмите «Сохранить офлайн».';
+  
   note.hidden=complete&&show&&inView;
   if(!show)note.textContent='Спутниковый фон выключен';
   else if(seen&&!inView)note.textContent='За пределами загруженной карты';
@@ -62,6 +74,9 @@ export function bindLayers(root,map,focus,report,signal){
   else if(!complete)note.textContent=seen?'Спутник · сохранено '+saved+' из '+total+'. Нажмите «Сохранить офлайн» для повтора.':'Снимки недоступны. Показана схема. Для загрузки проверьте сеть.';
   else note.textContent='';
  }
+ for(const b of root.querySelectorAll('[data-terrain]'))b.onclick=()=>{
+  const on=!isOn(b);toggle(b,on);map.overlay(b.dataset.terrain,on);
+ };
  button('sat').onclick=()=>{
   const on=!isOn(button('sat'));toggle(button('sat'),on);
   map.layer(on);update();

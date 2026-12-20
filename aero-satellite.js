@@ -19,7 +19,7 @@ function tilesAt(view,z,[cx,cy],hx,hy){
  return out;
 }
 export function tilePlan(view=projection(fieldCenter)){
- // The high-resolution strip includes all four turns, not just the runway.
+ // The high-resolution strip covers all six turns and their connecting segments.
  return [...tilesAt(view,9,[0,0],143,96),...tilesAt(view,13,[0,0],26.5,7.3),...tilesAt(view,11,[0,0],56,56)];
 }
 export function detailPlan(view,center,scale,w,h,angle=0,dpr=1){
