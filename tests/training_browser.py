@@ -41,6 +41,9 @@ with sync_playwright() as p:
         for card in range(1,16):
             page.goto(url+f'#training/{card}')
             theory=page.locator('.trainSection').nth(1 if card<=12 else 0)
+            assert theory.locator('summary .popLabel').all_text_contents()==[
+                'Аэродинамика','Самолётовождение','Авиационное оборудование','Методика лётного обучения'
+            ]
             for i,link in [(1,'#read/nav'),(3,'#method/')]:
                 topic=theory.locator('[data-training-topic]').nth(i)
                 topic.locator('summary').first.click()

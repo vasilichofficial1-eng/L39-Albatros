@@ -9,7 +9,7 @@ const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const prior of ['r4','r5','r6','r7','r8','r9'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
+for(const prior of ['r4','r5','r6','r7','r8','r9','r10'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
  const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],

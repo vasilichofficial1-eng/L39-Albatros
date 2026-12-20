@@ -97,7 +97,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.9</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.9.1</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -165,6 +165,7 @@ function trainingAnswer(item,number){
  if(id==='8.1'||id==='9.1')html+='<a class="link related" href="#questions/011">Кривые Жуковского · график и формулы →</a>';
  return html+(manual?'':originalLinks(refs));
 }
+const theorySubjects=['Аэродинамика','Самолётовождение','Авиационное оборудование','Методика лётного обучения'];
 function trainingView(){
  const cards=trainingCards(),card=cards.find(c=>String(c.number)===key);
  if(!card){
@@ -180,7 +181,7 @@ function trainingView(){
   const id=n+'.'+(i+1),manual=['9.2','10.2','12.2'].includes(id);
   const method=i===3?methodReading[n-1]:null;
   const pages=i===1?navReading[n-1]:method?.pages;
-  return {id,title,body,refs,manual,pages,method,drill:id==='1.2'?8:id==='13.2'?12:null};
+  return {id,title,body,refs,manual,pages,method,subject:theorySubjects[i],drill:id==='1.2'?8:id==='13.2'?12:null};
  })]);
  if(card.navigation){
   const [title,za,body,...refs]=card.navigation;
@@ -189,7 +190,8 @@ function trainingView(){
  const topics=[];
  const groupHTML=sections.map(([title,items])=>`<section class="trainSection"><h2>${esc(title)} <small>${items.length}</small></h2>${items.map(item=>{
    const id=topics.push(item)-1;
-   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${item.id?.endsWith('.2')?'<small class="popLabel">Самолётовождение</small>':item.method?'<small class="popLabel">Методика лётного обучения</small>':''}${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"></div></details>`;
+   const subject=item.subject?`<small class="popLabel">${esc(item.subject)}</small>`:'';
+   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${subject}${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"></div></details>`;
  }).join('')}</section>`).join('');
  main.innerHTML=`<article class="inner narrow training">${pageHead('Карточка №'+card.number,'Карточки тренажа')}
  <a class="secondary" href="#training">${I('list',17)} Все карточки</a><p class="sourceNote">Для самоподготовки. Порядок занятий определяет программа обучения. Действия на Л‑39 сверяйте с действующим РЛЭ.</p>${groupHTML}
