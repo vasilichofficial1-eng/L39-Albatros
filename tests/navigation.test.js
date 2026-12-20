@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {geographic,outline,validate,polar,inOutline,project,radial} from '../aero-geo.js';
-import {camera,orientation,instruments,bearing} from '../aero-aircraft.js';
+import {camera,orientation,instruments,bearing,panelBox} from '../aero-aircraft.js';
 import {example,positionPanel} from '../aero-position.js';
 import {chart} from '../aero-map.js';
 import {edgeAnchors} from '../aero-annotations.js';
@@ -50,6 +50,12 @@ test('При любом ПУ движение направлено вверх, �
  assert(south([center[0],center[1]+1])[1]>240);
  const east=camera(380,480,center,2,90).screen;
  assert(east([center[0],center[1]+1])[0]<190);
+});
+test('Панель показаний уходит с центра зоны и помещается в пределах карты',()=>{
+ const fix=example(4);
+ assert.equal(panelBox(fix,[167,200],334,400)[0],196);
+ assert.equal(panelBox(fix,[167,200],334,400,[[242,207]])[0],39);
+ assert.equal(panelBox(fix,[320,390],334,400)[0],192);
 });
 test('Неизвестные показания, нулевая скорость и потеря направления',()=>{
  const f=instruments({heading:270,speed:50,altitude:1493.2,altitudeAccuracy:11.1});
@@ -124,6 +130,10 @@ test('Карта на телефоне и компьютере, привязка
   }
   const boxes=cards.filter(c=>c[2]>30);
   assert.equal(boxes.length,9);
+  const ends=labels.filter(([v,,yy])=>v==='50 км'&&yy<h-40);
+  assert.equal(ends.length,2);
+  for(const [,ex,ey] of ends)for(const [x,y,a,b] of boxes)
+   assert(ex+16<=x||x+a<=ex-16||ey+6<=y||y+b<=ey-6,'Перекрытие отметки 50 км '+size);
   for(const [x,y,dx,dy] of boxes)assert(x>=0&&y>=0&&x+dx<=w&&y+dy<=h);
   boxes.forEach(([x,y,a,b],i)=>boxes.slice(i+1).forEach(([u,v,c,d])=>{
    assert(x+a<=u||u+c<=x||v+d<=y||y+b<=v,JSON.stringify({size,i,x,y,u,v}));

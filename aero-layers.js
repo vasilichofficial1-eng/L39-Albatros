@@ -9,6 +9,7 @@ export const bar=`<div class="an-layers">
   <button type="button" data-layer="line" aria-pressed="true">Ось</button>
   <button type="button" data-layer="field">Аэродром</button>
  </div>
+ <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
  <a class="an-google" data-map-link rel="noopener noreferrer" target="_blank" title="Открыть видимый участок в Google Maps" href="https://www.google.com/maps/">Google Maps ↗</a>
  </div>`;
 export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-credits">${credit}</div></div>`;

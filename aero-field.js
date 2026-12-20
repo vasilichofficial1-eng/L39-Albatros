@@ -50,7 +50,7 @@ export function googleLink(ll,zoom=16){
  return u.href;
 }
 
-export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,active){
+export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,active,reserved=[]){
  const a=screen(rows[0].xy),b=screen(rows[1].xy);
  const close=scale>19,big=scale>52;
  const hue='#ffd581';
@@ -69,9 +69,12 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
    if(x<0||x>width||y<0||y>height)continue;
    line(tick([x,y],4),'#0a1b28',4);
    line(tick([x,y],4),hue,1.6);
-   if((j===50&&scale>=2.2)||scale>6.8){
-    const [ux,uy]=shift([x,y],normal,-(14+10*Math.abs(normal[0])));
-    text(j+(j===50?' км':''),[Math.min(width-19,Math.max(19,ux)),uy],hue,11);
+   if((j===50&&scale>=1.55)||scale>6.8){
+    const side=j===50&&i===1?1:-1;
+    const [ux,uy]=shift([x,y],normal,side*(15+10*Math.abs(normal[0])));
+    const u=Math.min(width-21,Math.max(21,ux));
+    if(j===50)reserved.push([u-21,uy-8,42,16]);
+    text(j+(j===50?' км':''),[u,uy],hue,11);
    }
   }
   const [u,v]=path[0];

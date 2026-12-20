@@ -2,7 +2,7 @@ import {outline,inOutline,polar,radial,geographic} from './aero-geo.js';
 import {makeField,projection,drawField,sameField,googleLink} from './aero-field.js';
 import {satellite} from './aero-satellite.js';
 
-import {camera,orientation,drawAircraft,drawNorth} from './aero-aircraft.js';
+import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
 import {annotate} from './aero-annotations.js';
 
 const tau=Math.PI*2;
@@ -138,7 +138,8 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    if(focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active);
+  const reserved=[];
+  if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved);
   if(pin){
    const pt=screen(pin);
    line([o,pt],'#ffc37a',1.5,[5,5]);circle(pt,6,'#ffc37a','#16202c',2);
@@ -153,11 +154,12 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   const aircraft=fix?screen(fix.xy):null;
   const visibleFix=aircraft&&aircraft[0]>=0&&aircraft[1]>=0&&aircraft[0]<=w&&aircraft[1]<=h;
-  const reserved=[];
   if(rows.length&&showLine&&scale<19)reserved.push([x-75,y-8,150,42]);
+  flightRect=null;
   if(visibleFix){
    const [u,v]=aircraft;
-   reserved.push([u-25,v-25,50,50],[u+128<=w-6?u+29:Math.max(4,u-128),Math.min(h-80,Math.max(5,v-38)),99,76]);
+   flightRect=panelBox(fix,aircraft,w,h,shapes.map(s=>screen(s.mid)));
+   reserved.push([u-25,v-25,50,50],flightRect);
   }
   const labels=annotate(ctx,shapes,screen,o,w,h,highlight,showLabels,reserved,line,circle,text,fitMode==='all'&&site&&!fix);
   marks=labels.marks;
@@ -176,8 +178,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
     text(t.name,[right?u-7:u+7,v-4],'#fff',12,600,right?'right':'left');
    }
   }
-  flightRect=null;
-  if(visibleFix)flightRect=drawAircraft(ctx,fix,aircraft,angle,w,h,scale);
+  if(visibleFix)drawAircraft(ctx,fix,aircraft,angle,w,h,scale,flightRect);
   else if(fix)text('Самолёт за краем карты',[w/2,h-44],'#ffcf91',12);
   drawNorth(ctx,angle);
   const bar=grid*scale;

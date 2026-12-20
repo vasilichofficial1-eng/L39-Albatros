@@ -22,7 +22,7 @@ export function example(seconds){
  const speed=360,r=4.6,az=norm(315+seconds*speed/3600/r*180/Math.PI);
  return {demo:true,xy:polar(az,r),accuracy:0,speed,course:norm(az+90),altitude:1100,vertical:null};
 }
-export function positionPanel(root,profile,map,signal){
+export function positionPanel(root,profile,map,signal,overview=()=>{}){
  const el=s=>root.querySelector(s),status=el('.an-status'),out=el('.an-values');
  const nav=k=>el('[data-nav="'+k+'"]');
  const toggle=nav('pos'),loc=nav('locate'),turn=nav('turn'),demo=nav('demo');
@@ -45,6 +45,7 @@ export function positionPanel(root,profile,map,signal){
   map.update(null,track);
  }
  function stop(msg='Геопозиция выключена'){
+  const wasDemo=active==='demo';
   version++;active='';
   if(watch!==null)navigator.geolocation.clearWatch(watch);
   watch=null;clearInterval(timer);
@@ -52,6 +53,7 @@ export function positionPanel(root,profile,map,signal){
   demo.textContent='Демо';press(demo,false);demo.hidden=false;
   controls.hidden=true;flag.hidden=true;map.lock(false,true);
   reset(msg,true);
+  if(wasDemo&&!signal.aborted)overview();
  }
  function attach(which){
   if(active)stop();
@@ -101,7 +103,7 @@ export function positionPanel(root,profile,map,signal){
   }catch{stop('Геопозиция недоступна')}
  }
  function preview(){
-  attach('demo');const ticket=++version;
+  overview();attach('demo');const ticket=++version;
   reset('Демо · пример показаний',true);demo.textContent='Стоп';press(demo,true);
   const since=performance.now();
   const tick=()=>{if(ticket===version&&!document.hidden)show(example((performance.now()-since)/1000))};

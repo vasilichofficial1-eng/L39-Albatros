@@ -46,8 +46,19 @@ export function drawNorth(ctx,up){
  ctx.restore();
 }
 
+// Prefer a stable right-hand panel. Move it across the aircraft only if it
+// would conceal a zone centre or cross the edge of the map.
+export function panelBox(fix,[x,y],w,h,centres=[]){
+ const bw=99,bh=fix.demo?75:61;
+ const top=Math.min(h-bh-5,Math.max(5,y-bh/2));
+ const right=x+29,left=x-29-bw;
+ const covered=l=>centres.filter(([u,v])=>u>l-8&&u<l+bw+8&&v>top-8&&v<top+bh+8).length;
+ const useLeft=left>=4&&(right+bw>w-5||covered(left)<covered(right));
+ return [useLeft?left:Math.min(w-bw-4,right),top,bw,bh];
+}
+
 // Original top-view jet silhouette. The fuselage centre is the measured position.
-export function drawAircraft(ctx,fix,pos,up,w,h,scale){
+export function drawAircraft(ctx,fix,pos,up,w,h,scale,rect=panelBox(fix,pos,w,h)){
  const [x,y]=pos,known=Number.isFinite(fix.course);
  const ink=fix.demo?'#ffce86':known?'#83f6ff':'#c0cbd5';
  ctx.save();ctx.translate(x,y);
@@ -58,16 +69,15 @@ export function drawAircraft(ctx,fix,pos,up,w,h,scale){
  }
  ctx.rotate(known?(fix.course-up)*rad:0);
  ctx.beginPath();ctx.moveTo(0,-24);
-
-   ctx.bezierCurveTo(2,-22,3,-15,3,-9);
-   ctx.lineTo(5,-7);ctx.lineTo(5,-4);
-   ctx.lineTo(20,3);ctx.lineTo(21,8);ctx.lineTo(4,5);
-   ctx.lineTo(2.7,14);ctx.lineTo(8.5,18);ctx.lineTo(8.5,21);ctx.lineTo(1.9,19);
-   ctx.lineTo(0,22);
-   ctx.lineTo(-1.9,19);ctx.lineTo(-8.5,21);ctx.lineTo(-8.5,18);ctx.lineTo(-2.7,14);
-   ctx.lineTo(-4,5);ctx.lineTo(-21,8);ctx.lineTo(-20,3);
-   ctx.lineTo(-5,-4);ctx.lineTo(-5,-7);ctx.lineTo(-3,-9);
-   ctx.bezierCurveTo(-3,-15,-2,-22,0,-24);
+ ctx.bezierCurveTo(2,-22,3,-15,3,-9);
+ ctx.lineTo(5,-7);ctx.lineTo(5,-4);
+ ctx.lineTo(20,3);ctx.lineTo(21,8);ctx.lineTo(4,5);
+ ctx.lineTo(2.7,14);ctx.lineTo(8.5,18);ctx.lineTo(8.5,21);ctx.lineTo(1.9,19);
+ ctx.lineTo(0,22);
+ ctx.lineTo(-1.9,19);ctx.lineTo(-8.5,21);ctx.lineTo(-8.5,18);ctx.lineTo(-2.7,14);
+ ctx.lineTo(-4,5);ctx.lineTo(-21,8);ctx.lineTo(-20,3);
+ ctx.lineTo(-5,-4);ctx.lineTo(-5,-7);ctx.lineTo(-3,-9);
+ ctx.bezierCurveTo(-3,-15,-2,-22,0,-24);
  ctx.closePath();ctx.lineJoin='round';ctx.strokeStyle='#061725';ctx.lineWidth=5;ctx.stroke();
  ctx.fillStyle=ink;ctx.fill();ctx.lineWidth=1.2;ctx.strokeStyle='#fff';ctx.stroke();
  ctx.fillStyle='#0b354c';ctx.beginPath();ctx.ellipse(0,-9,1.85,5,0,0,Math.PI*2);ctx.fill();
@@ -76,9 +86,7 @@ export function drawAircraft(ctx,fix,pos,up,w,h,scale){
   ctx.fillStyle='#152839';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('?',0,2);
  }
  ctx.restore();
- const bw=99,bh=fix.demo?75:61;
- const l=x+29+bw<=w-6?x+29:Math.max(4,x-29-bw);
- const top=Math.min(h-bh-5,Math.max(5,y-bh/2));
+ const [l,top,bw,bh]=rect;
  ctx.save();ctx.beginPath();ctx.roundRect(l,top,bw,bh,8);
  ctx.fillStyle='#061624f2';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=1.2;ctx.stroke();
  ctx.textBaseline='middle';ctx.textAlign='left';

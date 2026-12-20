@@ -32,7 +32,7 @@ function portrait(items,w,h){
  const lower=Math.min(h-152,Math.round(h/2+77));
  const bottom=Math.min(h-93,lower+66);
  const slots={
-  1:[middle,top-13],2:[right,top-15],3:[right,Math.round(h/2-34)],
+  1:[middle,top-13],2:[right,top-15],3:[right,Math.round(h/2-55)],
   4:[right,lower],5:[middle+44,bottom],6:[middle-44,bottom],
   7:[left,lower],8:[left,row],9:[left,top]
  };

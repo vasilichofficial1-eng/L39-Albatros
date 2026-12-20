@@ -154,7 +154,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-follow button{flex:1;padding:7px 6px;min-height:36px;border-radius:9px;background:#14283a;border:1px solid #35495b;color:#c4d6e3;font-size:13px;font-weight:650}
 .an-follow button[aria-pressed=true]{color:#84faeb;border-color:#38877e;background:#183c43}
 .an-follow button[aria-pressed=true]:before{content:"";display:inline-block;vertical-align:2px;width:6px;height:6px;background:currentColor;border-radius:50%;margin-right:7px}
-.an-demo-flag{position:absolute;top:8px;right:8px;pointer-events:none;background:#ffcc7a;color:#2a1b0d;border:1px solid #2d2318;padding:5px 10px;border-radius:7px;font-weight:800;font-size:11px}
+.an-demo-flag{pointer-events:none;background:#ffcc7a;color:#2a1b0d;border:1px solid #2d2318;padding:5px 10px;border-radius:7px;font-weight:800;font-size:11px}
 .an-pos [data-nav="demo"][aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 .an-pos [data-nav="pos"][aria-pressed=true]{border-color:var(--ink);color:var(--ink)}
 .an-key{display:flex;gap:8px 16px;align-items:center;justify-content:center;flex-wrap:wrap;padding:7px 9px;color:#c2d6e4;font-size:12px;line-height:1.4;background:#0c202e;border-bottom:1px solid var(--rule)}

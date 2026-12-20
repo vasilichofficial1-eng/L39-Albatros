@@ -121,7 +121,6 @@ export function mountAero(main,esc){
      ${bar}
      ${followUI}
      <div class="an-canvas"><canvas aria-label="Карта пилотажных зон. Выбрать зону можно кнопками в списке."></canvas>
-      <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
      </div>
      <div class="an-key"><span><b>№</b> Высота выхода</span><span><i></i> Центр · Аз / D</span><span>Границы · Аз</span></div>
      ${sources}
@@ -205,7 +204,7 @@ export function mountAero(main,esc){
    }
   }
   el('.an-key').hidden=!list.some(z=>z.target);
-  positionPanel(body,p,map,sub.signal);select(null);layers.start();
+  positionPanel(body,p,map,sub.signal,()=>select(null));select(null);layers.start();
  }
  async function load(){
   let selected=null;
