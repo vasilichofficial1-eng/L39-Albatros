@@ -6,7 +6,7 @@ import {fieldCenter,landings,projection,makeField,drawField} from '../aero-field
 import {norm,polar,outline,inOutline} from '../aero-geo.js';
 import {makeTurns,overlay,bankRadius,ring15,speed,bank} from '../aero-turns.js';
 import {bar} from '../aero-layers.js';
-import {turnCard,toolsBar,turnLayout} from '../aero-approaches.js';
+import {turnCard,toolsBar,turnLayout,selectTurns,turnGroups,groupFor,bindApproaches,drawTurns} from '../aero-approaches.js';
 import {placesFor} from '../aero-places.js';
 import {tilePlan,detailPlan,satellite} from '../aero-satellite.js';
 import {camera} from '../aero-aircraft.js';
@@ -83,23 +83,73 @@ test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, р
   const dir=inverse(start,to?paths[to-1].start:fieldCenter).azi1;
   for(const point of points.slice(1))sameBearing(inverse(start,view.toLL(point)).azi1,dir);
  }
- const screen=camera(640,480,[0,0],10).screen;
- const legs=id=>turnLayout(paths,links,id,screen,10,640,480).legs;
- assert.deepEqual(legs(1),[links[2].points.map(screen)]);
- assert.deepEqual(legs(3),[links[0].points.map(screen)]);
- assert.equal(legs(0).length,3);
  const html=turnCard(paths)+toolsBar;
  assert(!/data-compare|20°|Сравнение с креном/.test(html));
  assert(!paths.some(t=>'comparison' in t||'reference' in t));
- for(const t of turns)assert.equal(html.split('data-turn="'+t.id+'"').length,3);
- assert(html.includes('Все 6')&&html.includes('Крен 30°'));
+ for(const t of turns)assert.equal(html.split('<b>Т'+t.id+'</b>').length,2);
+ assert(html.includes('Крен 30°'));
 });
-test('Постоянные слои обходятся без кнопок, точки и остальные слои доступны',()=>{
+test('Над картой только три кнопки схем, в карточках сохранены параметры без кнопок точек',()=>{
  const ui=bar+toolsBar;
  assert(!/data-layer="(sat|grid)"|data-overlay="(turns|show)"/.test(ui));
  for(const k of ['labels','line','field'])assert(ui.includes('data-layer="'+k+'"'));
  for(const k of ['towns','ring'])assert(ui.includes('data-overlay="'+k+'"'));
- for(let n=0;n<=6;n++)assert(ui.includes('data-turn="'+n+'"'));
+ assert(!/data-turn=|Все 6/.test(ui+turnCard(turns)));
+ assert(!turnCard(turns).includes('<button'));
+ assert.equal(toolsBar.match(/<button /g).length,3);
+ assert.deepEqual(turnGroups.map(g=>[g.name,...g.ids]),[
+  ['Двумя на 180',3,4],['Система',1,2],['Разворот на маяк',5,6]
+ ]);
+ for(const g of turnGroups){
+  assert(toolsBar.includes('aria-label="'+g.name+'"'));
+  assert(toolsBar.includes('>Т'+g.ids.join(' · Т')+'</small>'));
+  for(const n of g.ids)assert.equal(groupFor(n),g);
+ }
+});
+test('В каждой схеме только своя пара, её дуги, соединения и доступные для нажатия метки',()=>{
+ const routes=overlay(view),screen=camera(640,480,[0,0],10).screen;
+ const paths=routes.paths;
+ const cases=[
+  [groupFor(3),[3,4],[[3,4]],[]],
+  [groupFor(1),[1,2],[[2,0],[1,0]],[]],
+  [groupFor(5),[5,6],[],[5,6]],
+  [null,[1,2,3,4,5,6],[[3,4],[2,0],[1,0]],[5,6]]
+ ];
+ for(const [group,ids,edges,returns] of cases){
+  const selected=selectTurns(routes,group);
+  const layout=turnLayout(selected,screen,10,640,480);
+  assert.deepEqual(layout.visible.map(t=>t.id),ids);
+  assert.deepEqual(selected.links.map(l=>[l.from,l.to]),edges);
+  assert.deepEqual(layout.legs,selected.links.map(l=>l.points.map(screen)));
+  assert.deepEqual(layout.visible.filter(t=>t.leg).map(t=>t.id),returns);
+  for(const t of layout.visible){
+   assert.deepEqual(t.points,paths[t.id-1].curve.map(screen));
+   if(t.leg){
+    assert.deepEqual(t.points.at(-1),t.leg[0]);
+    assert.deepEqual(t.leg.at(-1),screen(view.toMap(fieldCenter)));
+   }else assert.deepEqual(t.points.at(-1),screen(paths[t.id-1].axis));
+  }
+  const noop=()=>{};
+  const marked=drawTurns(layout,640,480,noop,noop,noop,[]);
+  assert.deepEqual([...new Set(marked.map(m=>m.id))],ids);
+ }
+});
+test('Выбор другой схемы, возврат от точки к паре и сброс повторным нажатием',()=>{
+ const buttons=turnGroups.map(g=>({dataset:{scheme:g.key},setAttribute(k,v){this[k]=v},getAttribute(k){return this[k]}}));
+ const cards=turnGroups.map(g=>({dataset:{schemeInfo:g.key}}));
+ const info={};
+ const root={querySelector:k=>k==='.an-turn-info'?info:{},querySelectorAll:k=>k==='[data-scheme]'?buttons:cards};
+ const update=bindApproaches(root,{turns},g=>update(g));
+ update(null);
+ for(const [i,b] of buttons.entries()){
+  b.onclick();
+  assert.deepEqual(buttons.map(x=>x['aria-pressed']),buttons.map((_,j)=>String(i===j)));
+  assert.deepEqual(cards.map(x=>x.hidden),cards.map((_,j)=>i!==j));
+ }
+ update(groupFor(5),5);assert.equal(info.hidden,false);
+ buttons[2].onclick();assert(info.hidden);assert(!cards[2].hidden&&cards[0].hidden);
+ buttons[2].onclick();assert(cards.every(x=>!x.hidden));
+ assert(buttons.every(x=>x['aria-pressed']==='false'));
 });
 test('Т5 и Т6 не пересекают подписи приводов при разной ширине карты',()=>{
  const {paths,links}=overlay(view);
@@ -109,14 +159,15 @@ test('Т5 и Т6 не пересекают подписи приводов пр�
   const h=488,t=paths[id-1],all=t.curve.concat(t.finalLine);
   const bounds=[0,1].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]);
   const center=bounds.map(([a,b])=>(a+b)/2),scale=(w-62)/(bounds[0][1]-bounds[0][0]);
-  const {screen}=camera(w,h,center,scale),layout=turnLayout(paths,links,id,screen,scale,w,h);
+  const {screen}=camera(w,h,center,scale);
+  const layout=turnLayout(selectTurns({paths,links},groupFor(id),id),screen,scale,w,h);
   const labels=[];
   drawField({},rows,screen,scale,w,h,(...a)=>labels.push(a),()=>{},()=>{},-1,[],layout.keepClear);
   for(const mark of ['БПРМ','ДПРМ']){
    const label=labels.find(([name])=>name===mark);
    assert(label,mark+' на Т'+id+' при ширине '+w);
    const [x,y]=label[1];
-   for(const [u,v] of layout.visible[0].leg)assert(Math.abs(u-x)>20||Math.abs(v-y)>8);
+   for(const [u,v] of layout.visible.find(t=>t.id===id).leg)assert(Math.abs(u-x)>20||Math.abs(v-y)>8);
   }
  }
 });

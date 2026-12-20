@@ -5,6 +5,7 @@ import {geographic,outline,validate,polar,inOutline,project,radial} from '../aer
 import {camera,orientation,instruments,bearing,panelBox} from '../aero-aircraft.js';
 import {example,positionPanel} from '../aero-position.js';
 import {chart} from '../aero-map.js';
+import {turnGroups,groupFor} from '../aero-approaches.js';
 import {edgeAnchors} from '../aero-annotations.js';
 
 const data=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))));
@@ -119,7 +120,9 @@ test('Карта на телефоне и компьютере, привязка
  const ctx=new Proxy({fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
  const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
- const chartUI=chart(canvas,data,noop,noop,signal);
+ const taps=[];
+ canvas.setPointerCapture=noop;
+ const chartUI=chart(canvas,data,noop,noop,signal,noop,noop,(...args)=>taps.push(args));
  assert.equal(chartUI.layer,undefined);assert.equal(chartUI.grid,undefined);
  for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
   [w,h]=size;labels.length=0;cards.length=0;resize();paint();
@@ -141,20 +144,33 @@ test('Карта на телефоне и компьютере, привязка
  }
  // Check legibility and hit areas on a narrow overview and the full layout.
  for(const layout of [[300,430],[390,485],[880,560]]){
-  [w,h]=layout;resize();chartUI.approach(0);labels.length=0;paint();
+  [w,h]=layout;resize();chartUI.approach();labels.length=0;paint();
   for(const t of chartUI.turns){
    const tag=labels.find(([v])=>v==='Т'+t.id);
    assert(tag&&tag[1]>10&&tag[1]<w-10&&tag[2]>8&&tag[2]<h-8);
   }
+  for(const group of turnGroups){
+   chartUI.approach(group);
+   for(const redraw of [noop,resize,()=>chartUI.zoom(.95)]){
+    redraw();labels.length=0;paint();
+    const tags=labels.filter(([v])=>/^Т[1-6]$/.test(v));
+    assert.deepEqual(tags.map(([v])=>v),group.ids.map(id=>'Т'+id));
+    if(group!==groupFor(3))assert(labels.some(([v,x,y])=>v==='ЦЕНТР'&&x>0&&x<w&&y>0&&y<h));
+    for(const [,x,y] of tags)assert(x>=10&&x<=w-10&&y>=8&&y<=h-8);
+   }
+   const [,clientX,clientY]=labels.find(([v])=>v==='Т'+group.ids[0]);
+   for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX,clientY,button:0,pointerId:1}));
+   assert.deepEqual(taps.pop(),[group,group.ids[0]]);
+  }
   for(const id of [5,6]){
-   chartUI.approach(id);labels.length=0;paint();
+   chartUI.approach(groupFor(id),id);labels.length=0;paint();
    for(const title of ['Т'+id,'ЦЕНТР']){
     const tag=labels.find(([v])=>v===title);
     assert(tag&&tag[1]>=0&&tag[1]<=w&&tag[2]>=0&&tag[2]<=h);
    }
   }
  }
- chartUI.approach(0);labels.length=0;paint();
+ chartUI.approach();labels.length=0;paint();
  assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,6);
  assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');
  chartUI.select(data.zones[1]);labels.length=0;paint();

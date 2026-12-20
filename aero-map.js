@@ -3,7 +3,7 @@ import {makeField,projection,drawField,sameField,googleLink} from './aero-field.
 import {satellite} from './aero-satellite.js';
 import {landmarks} from './aero-landmarks.js';
 import {overlay} from './aero-turns.js';
-import {drawRing,drawTurns,turnLayout} from './aero-approaches.js';
+import {drawRing,drawTurns,turnLayout,selectTurns,groupFor} from './aero-approaches.js';
 import {placesFor,drawPlaces} from './aero-places.js';
 
 import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
@@ -22,9 +22,10 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  };
  const rows=site?makeField().map(r=>({...r,xy:view.toMap(r.point),
   axis:r.path.map(view.toMap),marks:r.beacons.map(m=>({...m,xy:view.toMap(m.coord)}))})):[];
- const {paths:turns,ring,links}=site?overlay(view):{paths:[],ring:[],links:[]};
+ const routes=site?overlay(view):{paths:[],ring:[],links:[]};
+ const {paths:turns,ring}=routes;
  const overlays={ring:true,towns:true,road:true,rail:true,river:true};
- let selectedTurn=null,turnHits=[],town=null,freeView=true;
+ let shown=routes,turnHits=[],town=null,freeView=true;
  const shapes=p.zones.map(z=>{
   const vs=outline(z,p.center),polygon=vs.map(view.fromRadial),edges=[];
   for(let j=0;j<vs.length;j++){
@@ -55,7 +56,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const terrain=site?landmarks(view,render,data=>{features=data;updateCoverage()},signal):null;
  function fit(mode){
   fitMode=mode;follow=false;center=home;scale=base;freeView=true;
-  if(mode!=='turns')selectedTurn=null;
+  if(mode!=='turns')shown=routes;
   if(mode!=='town')town=null;
   if(mode==='all'&&w<540&&site)center=[home[0]+Math.max(0,22-(w-300)*.08)/scale,home[1]];
   notifyMode({follow,trackUp,rotating:false});
@@ -68,8 +69,9 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    center=town.xy;scale=Math.min(120,Math.max(40,w/8));
   }
   if(mode==='turns'&&turns.length){
-   const chosen=turns[selectedTurn-1];
-   const pts=chosen?chosen.curve.concat(chosen.toCenter?chosen.finalLine:[]):turns.flatMap(t=>t.curve).concat(ring);
+   const {focus,paths,links,group}=shown;
+   const extent=t=>t.toCenter?t.curve.concat(t.finalLine):t.curve;
+   const pts=focus?extent(focus):paths.flatMap(extent).concat(group?links.flatMap(l=>l.points):ring);
    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
    const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)];
    center=mid(lo,hi);
@@ -164,7 +166,11 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    if(focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  const plan=site?turnLayout(turns,links,selectedTurn,screen,scale,w,h):null;
+  const plan=site?turnLayout(shown,screen,scale,w,h):null;
+  const full=!rows.length||!showLine||scale>95;
+  const toCenter=shown.group&&(shown.links.some(l=>l.to===0)||shown.paths.some(t=>t.toCenter));
+  const labelCenter=shown.focus?shown.focus.toCenter:full||scale<20||toCenter;
+  if(labelCenter&&toCenter)reserved.push([x-23,y+17,46,16]);
   if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
   turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
   if(pin){
@@ -172,10 +178,9 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    line([o,pt],'#ffc37a',1.5,[5,5]);circle(pt,6,'#ffc37a','#16202c',2);
    circle(pt,2,null,'#ffc37a');
   }
-  const full=!rows.length||!showLine||scale>95;
   circle(o,full?8:4,'#e8f6ff','#0a1c2c',1.5);circle(o,full?3:1.7,null,'#fff');
   if(full)line([[x-14,y],[x-6,y]],'#fff',1.5);
-  if(((full||scale<20)&&selectedTurn==null)||turns[selectedTurn-1]?.toCenter)text('ЦЕНТР',[x,y+25],'#d9e5ef',10);
+  if(labelCenter)text('ЦЕНТР',[x,y+25],'#d9e5ef',10);
   for(let i=1;i<track.length;i++){
    if(track[i]&&track[i-1])line([screen(track[i-1]),screen(track[i])],'#73b8ff',2);
   }
@@ -242,7 +247,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const at=world(tap);
    const z=hit||shapes.find(s=>s.z!==highlight&&inOutline(at,s.edges))?.z;
    const start=turnHits.filter(t=>d2(tap,t.pos)<11).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0];
-   if(!follow&&start)openTurn(start.id);
+   if(!follow&&start)openTurn(groupFor(start.id),start.id);
    else if(z&&!follow)choose(z);
    else if(Math.hypot(...at)<=2000){
     pin=at;measure(radial(view.toRadial(at)),view.toLL(at));render();
@@ -254,8 +259,8 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  return {
   turns,spots,
   overlay(key,on){overlays[key]=on;render()},
-  approach(id){
-   selectedTurn=id;showLine=true;active=-1;highlight=null;pin=null;fit('turns');
+  approach(group,id){
+   shown=selectTurns(routes,group,id);showLine=true;active=-1;highlight=null;pin=null;fit('turns');
   },
   place(item){town=item;overlays.towns=true;active=-1;highlight=null;pin=null;fit('town')},
   field:rows,start(){terrain?.load();bg?.start()},retry(){terrain?.load();bg?.retry()},

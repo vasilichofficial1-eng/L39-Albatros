@@ -1,5 +1,20 @@
-import {starts,speed} from './aero-turns.js';
+import {speed} from './aero-turns.js';
 import {bearing} from './aero-aircraft.js';
+
+export const turnGroups=[
+ {key:'double',name:'Двумя на 180',ids:[3,4]},
+ {key:'system',name:'Система',ids:[1,2]},
+ {key:'beacon',name:'Разворот на маяк',ids:[5,6]}
+];
+export const groupFor=id=>turnGroups.find(g=>g.ids.includes(id));
+
+// Use the same paths for framing, drawing, label placement and hit testing.
+export function selectTurns({paths,links},group=null,id=null){
+ const include=n=>!group||group.ids.includes(n);
+ const visible=paths.filter(t=>include(t.id));
+ return {group,paths:visible,focus:visible.find(t=>t.id===id),expanded:true,
+  links:links.filter(l=>include(l.from)&&(l.to===0||include(l.to)))};
+}
 
 const km=n=>(n/1000).toFixed(3).replace('.',',')+' км';
 const side=t=>t.sign===-1?'влево':'вправо';
@@ -8,11 +23,12 @@ const direction=n=>n.toFixed(2).padStart(6,'0').replace('.',',')+'°';
 const input=t=>`А ${t.toCenter?direction(t.az):bearing(t.az)} · ${t.km} км · вход ${t.toCenter?direction(t.heading):bearing(t.heading)} · ${side(t)}`;
 
 export const toolsBar=`<div class="an-turn-focus" hidden>
- <div class="an-turn-choice">
-  <button type="button" data-turn="0">Все ${starts.length}</button>
-  ${starts.map(t=>`<button type="button" data-turn="${t.id}" aria-label="${t.toCenter?'Разворот на центр':'Заход'} №${t.id}">Т${t.id}</button>`).join('')}
+ <div class="an-turn-choice" role="group" aria-label="Схемы заходов и разворотов">
+  ${turnGroups.map(g=>`<button type="button" data-scheme="${g.key}" aria-pressed="false" aria-label="${g.name}" aria-describedby="pair-${g.key}">
+   ${g.name}<small id="pair-${g.key}">${g.ids.map(n=>'Т'+n).join(' · ')}</small>
+  </button>`).join('')}
  </div>
- <div class="an-turn-info"></div>
+ <div class="an-turn-info" hidden></div>
 </div>`;
 
 export function turnCard(turns){
@@ -20,10 +36,10 @@ export function turnCard(turns){
  return `<section class="an-list an-approaches">
   <div class="an-flex"><h2>Заходы и развороты</h2><span>${speed} км/ч</span></div>
   <div class="an-turn-list">
-   ${[false,true].map(back=>`<h3>${back?'На центр аэродрома':'К оси ВПП'}</h3>
-   ${turns.filter(t=>!!t.toCenter===back).map(t=>`<button type="button" data-turn="${t.id}" aria-pressed="false">
-    <b>Т${t.id}</b><span>${input(t)}<small>${back?'Крен '+t.bank+'°':'На '+course(t)} · R ${km(t.turn.radius)}</small></span>
-    <i>›</i></button>`).join('')}`).join('')}
+   ${turnGroups.map(g=>`<div data-scheme-info="${g.key}"><h3>${g.name}</h3>
+   ${turns.filter(t=>g.ids.includes(t.id)).map(t=>`<div class="an-turn-row">
+    <b>Т${t.id}</b><span>${input(t)}<small>${t.toCenter?'Крен '+t.bank+'°':'На '+course(t)} · R ${km(t.turn.radius)}</small></span>
+   </div>`).join('')}</div>`).join('')}
   </div>
   <p class="an-note">Т1–Т4 касаются оси ВПП. Т5 и Т6 лежат на продолжении оси ВПП в 12 км от центра. Выход с дуги по касательной на центр. Расчёт для штиля, без учёта ввода и вывода из крена.</p>
   <p class="an-warn">Только для наземного разбора. Не использовать для выполнения захода.</p>
@@ -37,18 +53,20 @@ export function bindApproaches(root,map,open){
  const info=root.querySelector('.an-turn-info');
  const state=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
- const buttons=[...root.querySelectorAll('[data-turn]')];
- function update(id){
-  for(const b of buttons)state(b,+b.dataset.turn===id);
-  info.hidden=id==null;
-  if(info.hidden){info.textContent='';return}
-  const t=map.turns[id-1];
-  info.textContent=t?
-   input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · с оси на центр':
-   'R '+km(t.turn.radius)+' · касательная '+direction(t.target)):
-   'Т1 и Т3 → 090° · Т2 и Т4 → 270° · Т5 и Т6 → центр';
+ const buttons=[...root.querySelectorAll('[data-scheme]')];
+ const cards=[...root.querySelectorAll('[data-scheme-info]')];
+ function update(group,id){
+  for(const b of buttons)state(b,b.dataset.scheme===group?.key);
+  for(const card of cards)card.hidden=!!group&&card.dataset.schemeInfo!==group.key;
+  const t=map.turns.find(t=>t.id===id);
+  info.hidden=!t;
+  info.textContent=t?input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · с оси на центр':
+   'R '+km(t.turn.radius)+' · касательная '+direction(t.target)):'';
  }
- for(const b of buttons)b.onclick=()=>open(+b.dataset.turn);
+ for(const b of buttons){
+  const group=turnGroups.find(g=>g.key===b.dataset.scheme);
+  b.onclick=()=>open(isOn(b)&&info.hidden?null:group);
+ }
  for(const key of ['towns','ring']){
   const b=get(key);
   b.onclick=()=>{
@@ -80,12 +98,12 @@ export function drawRing(ring,screen,scale,w,h,line,text,reserved){
 }
 // Plan the visible segments once so map labels can avoid the same geometry
 // that will be drawn. Avoid reserving an entire diagonal's bounding box.
-export function turnLayout(turns,links,id,screen,scale,w,h){
- const detail=id!=null||scale>5;
- const visible=turns.filter(t=>!id||t.id===id).map(t=>({
-  ...t,points:t.curve.map(screen),leg:id||t.toCenter?t.finalLine.map(screen):null
+export function turnLayout({paths,links,expanded,focus},screen,scale,w,h){
+ const detail=expanded||scale>5;
+ const visible=paths.map(t=>({
+  ...t,points:t.curve.map(screen),leg:t===focus||t.toCenter?t.finalLine.map(screen):null
  }));
- const legs=links.filter(t=>!id||t.from===id||t.to===id).map(t=>t.points.map(screen));
+ const legs=links.map(t=>t.points.map(screen));
  const keepClear=[];
  function reserve(points){
   let [x,y]=points[0];
