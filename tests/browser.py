@@ -125,9 +125,9 @@ def run(browser, url, server):
     # Полные изображения и миниатюры доступны после отключения сети.
     page.goto(url + "#gallery")
     shown("#figbook")
-    for book, count in (("rle", 77), ("air", 141), ("ao", 128), ("av", 55), ("pad", 101)):
+    for book, count in (("rle", 77), ("air", 141), ("ao", 128), ("av", 55), ("nav", 217), ("pad", 101)):
         page.select_option("#figbook", book)
-        assert f"Найдено {count} из 502" in page.locator(".atlas-count").inner_text()
+        assert f"Найдено {count} из 719" in page.locator(".atlas-count").inner_text()
         click("#figresults .figcard")
         shown(".figure-scroll img")
         action("fignext")

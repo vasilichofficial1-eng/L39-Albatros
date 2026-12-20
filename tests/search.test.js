@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,statSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {entries,Index,fold,related} from '../search.js';
-import {guides} from '../guides.js';
+import {guides,questionFigures} from '../guides.js';
 import {sources} from '../pdf.js';
 
 const file=name=>new URL('../'+name,import.meta.url);
@@ -39,11 +39,11 @@ test('Учтены все листы, кроме пустых листов АО 
  assert.ok(ids('компрессор').includes('air169'));
  assert.ok(!list.some(e=>e.b==='sd'));
 });
-test('25 тем и 502 иллюстрации ведут к существующим страницам',()=>{
+test('25 тем и 719 иллюстраций ведут к существующим страницам',()=>{
  const keys=new Set(figures.map(f=>f.key));
- assert.equal(keys.size,502);
+ assert.equal(keys.size,719);
  assert.equal(keys.size,figures.length);
- const counts={rle:77,pad:101,air:141,ao:128,av:55};
+ const counts={rle:77,pad:101,air:141,ao:128,av:55,nav:217};
  const packs=new Map();
  for(const [b,n] of Object.entries(counts))assert.equal(figures.filter(f=>byId.get(f.id)?.b===b).length,n);
  const pagesWithFigures=new Set(figures.map(f=>f.id));
@@ -154,4 +154,25 @@ test('Опорный конспект — нумерация, текст и по
   const t=pages['pop'+n][0];
   assert.ok(t.length>30&&!/[\uE000-\uF8FF]/u.test(t),String(n));
  }
+});
+
+test('Все рисунки Самолётовождения открываются из галереи и доступны офлайн',()=>{
+ const counts=[6,16,18,10,6,2,14,3,2,6,1,8,21,4,13,6,16,12,8,5,2,21,11,2,4];
+ const nav=figures.filter(f=>byId.get(f.id)?.b==='nav');
+ assert.deepEqual(nav.map(f=>f.num),counts.flatMap((n,i)=>Array.from({length:n},(_,j)=>(i+1)+'.'+(j+1))));
+ const files=new Set(JSON.parse(read('files.json')).files);
+ const packs=new Map();
+ for(const [i,f] of nav.entries()){
+  const [name,start,length]=f.file;
+  const path='assets/atlas/'+name+'.bin',tile='assets/atlas/'+f.tile[0]+'.webp';
+  assert.ok(files.has(path)&&files.has(tile));
+  if(!packs.has(path))packs.set(path,read(path));
+  const img=packs.get(path).subarray(start,start+length);
+  assert.equal(img.subarray(8,12).toString(),'WEBP');
+  assert.equal(img.readUInt32LE(4)+8,length);
+  assert.deepEqual(f.tile,['nav'+Math.floor(i/20),i%20]);
+  assert.ok(byId.get(f.id).figs.includes(f));
+ }
+ for(const key of Object.values(questionFigures))assert.ok(nav.some(f=>f.key===key),key);
+ assert.equal(nav.find(f=>f.num==='7.3').id,'nav84');
 });

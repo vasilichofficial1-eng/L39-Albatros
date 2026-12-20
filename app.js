@@ -3,7 +3,7 @@ import {fragments} from './sections.js';
 import {trainingCards,trainingSources,passages,drills,navReading,methodReading,illustrations,theoryReading} from './training.js';
 import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
-import {guides} from './guides.js';
+import {guides,questionFigures} from './guides.js';
 import {entries,tokens,fold,stem,related,Index} from './search.js';
 import {renderPage,stopRender,fileURL} from './pdf.js';
 import {prepare,offlineState,downloadAll,removeAll} from './offline.js';
@@ -97,7 +97,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.9.1</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.10</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -141,7 +141,7 @@ function passageHTML(number,refs){
 }
 function trainingAnswer(item,number){
  const {id,body,refs,za,manual,drill}=item;
- const figures=(illustrations[id]||'').split(' ').map(k=>figs.find(f=>f.key===k)).filter(Boolean);
+ const figures=(illustrations[id||'drill-'+drill]||'').split(' ').map(k=>figs.find(f=>f.key===k)).filter(Boolean);
  const src=drill?drills[drill-1][0]:item.pages;
  let html=za?`<p class="note">ЗА по карточке · ${esc(za)}</p>`:'';
  if(number===8&&refs[0]==='165-150')html+='<p class="sourceNote">Пункт 665 РЛЭ объединяет разрушение остекления и срыв откидной части фонаря.</p>';
@@ -364,6 +364,7 @@ function questionLink(x){
  return `<a href="#questions/${x.id}"><span><small class="popLabel">${x.label} · ${books[byId.get(x.refs[0]).b].short}</small>${esc(x.title)}</span>${I('right',16)}</a>`;
 }
 function questionView(x){
+ const figure=figs.find(f=>f.key===questionFigures[x.id]);
  const g=guides.find(g=>g.key===x.topic);
  const more=questions.filter(q=>q!==x&&q.topic===x.topic);
  const pos=questions.indexOf(x);
@@ -376,6 +377,7 @@ function questionView(x){
  <p class="short">${esc(x.short)}</p><p>${esc(x.detail)}</p>
  ${x.topic==='restart'?launchMenu(+x.id-54):''}
  ${x.section?paperHTML(fragments(x.section)):''}
+ ${figure?`<div class="asidefig">${figCard(figure)}</div>`:''}
  <h3>Где читать</h3><div class="studyRows">
  ${x.refs.map(id=>{const e=byId.get(id);return `<a href="#read/${id}">${tag(e.b)}<span>${esc(e.title)}</span><b>с. ${e.n}</b>${I('right',16)}</a>`}).join('')}</div>
  <div class="popTurn">${step(questions[pos-1],true)}${step(questions[pos+1],false)}</div>
@@ -431,9 +433,9 @@ let galleryResults=[],viewerList=[],figureIndex=0,figureURL='';
 const figureRef=f=>f.num.startsWith('Прил.')?f.num.replace('.','. '):'Рис. '+f.num;
 function gallery(){
  const options=[...new Set(figs.map(f=>f.group))];
- const volumes=['rle','pad','air','ao','av'];
+ const volumes=['rle','pad','nav','air','ao','av'];
  const size=b=>figs.filter(f=>byId.get(f.id).b===b).length;
- main.innerHTML=`<div class="wrap inner study atlas">${pageHead('Иллюстрации',figs.length+' изображения из пяти книг')}
+ main.innerHTML=`<div class="wrap inner study atlas">${pageHead('Иллюстрации',many(figs.length,'иллюстрация','иллюстрации','иллюстраций')+' из шести книг')}
  <form class="searchbar" id="figform" role="search">${I('search',21)}
  <input id="figquery" type="search" aria-label="Поиск по иллюстрациям" placeholder="Название или номер рисунка" autocomplete="off" maxlength="160" value="${esc(params.get('q')||'')}">
  <button class="ib" type="button" aria-label="Очистить запрос" id="figclear">${I('close')}</button></form>
@@ -585,7 +587,7 @@ function bookView(b){
  <a class="secondary" href="#search?b=${b}">${I('search',18)} Поиск</a>${pdfButton(b)}</div></div></div>
  <div class="popLinks"><a href="#questions?set=${b}" class="secondary">Вопросы по книге ${I('arrow',16)}</a>
  ${b==='nav'?'<a href="#training" class="secondary">Штурманский тренаж</a>':''}
- ${!['pop','nav'].includes(b)?`<a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>`:''}</div>
+ ${b!=='pop'?`<a class="link volumeGallery" href="#gallery?b=${b}">${I('image',18)} Иллюстрации · ${figs.filter(f=>byId.get(f.id).b===b).length} ${I('right',16)}</a>`:''}</div>
  <div class="note">${book.note}</div><div class="sectionhead"><h2>Оглавление</h2><button class="secondary" data-action="jump">К странице ${I('up',16)}</button></div>
  <div class="toc">${groups.map((c,i)=>`<details ${i===0?'open':''}><summary><span>${c.t}</span><small>${c.n}</small>${I('down',17)}</summary>
  ${c.links.map(x=>`<a href="#read/${b+x.n}${x.section?'?section='+x.section:''}"><span>${x.t}</span><b>${x.n}</b></a>`).join('')}</details>`).join('')}</div>${foot()}</div>`;
