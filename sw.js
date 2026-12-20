@@ -1,12 +1,12 @@
 // Меняйте REVISION при каждом обновлении и запускайте python3 tests/files.py.
-const REVISION='r12';
+const REVISION='r13';
 const scope=self.registration.scope;
 const prefix='albatros:'+scope+':';
 const name=prefix+REVISION;
 // Переносим сохранённые файлы из прежней версии, кроме заменённых PDF.
 async function install(){
  const keys=await caches.keys();
- const previous=['r11','r10','r9','r8','r7','r6','r5','r4','r3','r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
+ const previous=['r12','r11','r10','r9','r8','r7','r6','r5','r4','r3','r2','r1'].map(v=>prefix+v).find(k=>keys.includes(k));
  if(previous){
   const old=await caches.open(previous);
   const url=f=>new URL(f,scope).href;
@@ -23,10 +23,10 @@ async function install(){
      const file=files.shift();
      const pdf=file.startsWith('books/');
      if(pdf&&!hasPDF)continue;
-     const reusable=(pdf&&(!file.startsWith('books/pad')||['r5','r6','r7','r8','r9','r10','r11'].some(v=>previous===prefix+v)))||
+     const reusable=(pdf&&(!file.startsWith('books/pad')||['r5','r6','r7','r8','r9','r10','r11','r12'].some(v=>previous===prefix+v)))||
       (file.startsWith('lib/')&&!file.endsWith('.wasm'))||
       /^assets\/atlas\/(?!pad)/.test(file)||
-      (['r5','r6','r7','r8','r9','r10','r11'].some(v=>previous===prefix+v)&&file.startsWith('assets/atlas/pad'));
+      (['r5','r6','r7','r8','r9','r10','r11','r12'].some(v=>previous===prefix+v)&&file.startsWith('assets/atlas/pad'));
      let response=reusable?await old.match(url(file)):null;
      if(!response)response=file==='files.json'?manifest:await fetch(url(file),{cache:'reload'});
      if(!response.ok||response.status===206)throw Error('Ошибка обновления '+file);
@@ -40,7 +40,7 @@ async function install(){
 self.addEventListener('install',event=>event.waitUntil(install()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
  await self.clients.claim();
- for(const k of await caches.keys())if(['r1','r2','r3','r4','r5','r6','r7','r8','r9','r10','r11'].some(v=>k===prefix+v))await caches.delete(k);
+ for(const k of await caches.keys())if(['r1','r2','r3','r4','r5','r6','r7','r8','r9','r10','r11','r12'].some(v=>k===prefix+v))await caches.delete(k);
 })()));
 self.addEventListener('fetch',event=>{
  const req=event.request,u=new URL(req.url);

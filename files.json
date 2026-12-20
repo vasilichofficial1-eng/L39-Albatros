@@ -1,6 +1,13 @@
 {
-  "revision": "r12",
+  "revision": "r13",
   "files": [
+    "aero-geo.js",
+    "aero-map.js",
+    "aero-position.js",
+    "aero-review.js",
+    "aero-store.js",
+    "aero.css",
+    "aero.js",
     "app.js",
     "art.js",
     "assets/atlas/air0.bin",
@@ -175,6 +182,7 @@
     "files.json",
     "guides.js",
     "index.html",
+    "lib/geodesic-2.2.js",
     "lib/jbig2.wasm",
     "lib/openjpeg.wasm",
     "lib/pdf.min.js",

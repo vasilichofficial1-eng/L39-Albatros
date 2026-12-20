@@ -10,7 +10,7 @@ allowed = {
     "data": {".json"},
     "lib": {".js", ".wasm"},
 }
-files = {"index.html", "style.css", "manifest.webmanifest", "files.json"}
+files = {"index.html", "style.css", "aero.css", "manifest.webmanifest", "files.json"}
 files.update(p.name for p in root.glob("*.js") if p.name != "sw.js")
 for folder, extensions in allowed.items():
     for path in (root / folder).rglob("*"):

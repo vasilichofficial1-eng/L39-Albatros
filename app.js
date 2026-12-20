@@ -97,14 +97,16 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.10</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
-const studyNames={method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
+const foot=()=>`<footer><span>Л-39 · Версия 1.11</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const studyNames={aero:'Аэронавигатор',method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
 const caseURL=c=>'#read/'+c.source+'?section='+c.id;
 function studyCards(){
  const icon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
  return `<nav class="studyCards" aria-label="Учебные разделы">
+  <a href="#aero"><span>${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Zm4 5-2 7-6 3 2-7 6-3Zm-6 3 4 4')}</span>
+  <div><strong>Аэронавигатор</strong><small>Личная схема зон · наземная проверка</small></div>${I('right',18)}</a>
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
   <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>15 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>
@@ -830,7 +832,19 @@ async function getOffline(){
  }catch(e){notify('Не удалось завершить загрузку');if(dialog.open&&dialog.matches('.offlinebox'))modal(`<div class="modhead"><h2>Загрузка прервана</h2>${btn('close','close','Закрыть')}</div><p>${esc(e.message)} Проверьте сеть и свободное место.</p><button class="secondary" data-action="download">Повторить</button>`)}
  finally{progress=null;updateOffline();if(dialog.open&&dialog.matches('.offlinebox'))offlineDialog()}
 }
+let closeAero,textStarted=false;
+async function aeroView(){
+ const current=seq;
+ main.innerHTML='<div class="wrap boot">Открываем схему…</div>';
+ try{
+  const {mountAero}=await import('./aero.js');
+  if(route==='aero'&&seq===current)closeAero=mountAero(main,esc);
+ }catch{
+  if(route==='aero'&&seq===current)main.innerHTML='<div class="wrap boot">Не удалось открыть схему. Проверьте соединение и обновите приложение. <a href="#home" class="secondary">К справочнику</a></div>';
+ }
+}
 function render(){
+ closeAero?.();closeAero=null;
  let [path,p='']=location.hash.slice(1).split('?');
  [route,key='']=(path||'home').split('/');params=new URLSearchParams(p);
  clearTimeout(delay);stopRender();seq++;
@@ -840,8 +854,9 @@ function render(){
  document.title=(Object.hasOwn(studyNames,route)?studyNames[route]:route==='read'?(caseAt(byId.get(key))?.title||byId.get(key).title):route==='book'?books[key].name:route==='topic'?guides.find(g=>g.key===key).title:nav.find(n=>n[0]===route)?.[2]||'Справочник')+' · Л-39 Альбатрос';
  if(route!=='search')pendingRestore=0;
  if(route!=='read'||caseAt(byId.get(key))){angle=0;zoom=1;expanded=false;reading='page'}
- const handlers={home,method:methodView,cases:studyList,questions:studyList,training:trainingView,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
+ const handlers={home,aero:aeroView,method:methodView,cases:studyList,questions:studyList,training:trainingView,topics,gallery,saved:showSaved,search:searchPage,book:()=>bookView(key),read:()=>reader(byId.get(key)),topic:()=>topic(guides.find(g=>g.key===key))};
  if(Object.hasOwn(handlers,route))handlers[route]();else home();
+ if(route!=='aero'&&!textStarted){textStarted=true;loadTexts()}
  window.scrollTo(0,backPos);
  if(route==='search'&&phrase&&backPos)pendingRestore=backPos;
  backPos=0;
@@ -929,7 +944,7 @@ async function init(){
    if(old.some(k=>!matches[k]))notify('У части закладок СД нет соответствия в новом издании');
   }
   saved=saved.filter(k=>byId.has(k));historyList=historyList.filter(k=>byId.has(k));
-  render();loadTexts();
+  render();
   prepare().then(offlineState).then(v=>{offline=v;updateOffline()}).catch(()=>{});
  }catch(e){console.error(e);main.innerHTML='<div class="wrap boot">Справочник не загрузился. <button class="secondary" data-action="retry">Повторить</button></div>'}
 }
