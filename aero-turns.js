@@ -9,8 +9,8 @@ export const starts=[
  {id:2,az:105,km:22,heading:105,sign:-1,side:1},
  {id:3,az:290,km:17,heading:270,sign:-1,side:0},
  {id:4,az:70,km:17,heading:90,sign:1,side:1},
- {id:5,az:90,km:12,sign:1,toCenter:true},
- {id:6,az:270,km:12,sign:1,toCenter:true}
+ {id:5,outward:1,km:12,sign:1,toCenter:true},
+ {id:6,outward:-1,km:12,sign:1,toCenter:true}
 ];
 export const speed=350,bank=30;
 const radians=Math.PI/180;
@@ -72,14 +72,27 @@ function approach(entry){
  return {...entry,start,target,turn,final:segment(turn.foot,landings[side].point)};
 }
 
-// Keep the 12 km radial fixed. Transport the runway direction along the
-// shortest normal to the start, so the inbound tangent is parallel to the axis.
+// Intersect the WGS 84 runway geodesic with the circle about the field
+// centre. Range is measured from the zone origin, never from a landing point.
+function axisStart({km,outward}){
+ const radius=km*1000;
+ const origin=outward===1?axis.s12:0;
+ const at=d=>along(origin+outward*d);
+ const distance=p=>WGS84.Inverse(...fieldCenter,p.lat2,p.lon2).s12;
+ let lo=0,hi=2*radius;
+ if(distance(at(lo))>=radius||distance(at(hi))<=radius)throw Error('Не найдено пересечение с осью ВПП');
+ for(let i=0;i<42;i++){
+  const m=(lo+hi)/2;
+  if(distance(at(m))<radius)lo=m;else hi=m;
+ }
+ const p=at((lo+hi)/2),start=[p.lat2,p.lon2];
+ const az=norm(WGS84.Inverse(...fieldCenter,...start).azi1);
+ const heading=norm(p.azi2+(outward<0?180:0));
+ return {start,az,heading};
+}
 function returnToCenter(entry){
- const {az,km,sign}=entry;
- const start=direct(fieldCenter,az,km*1000);
- const axisPoint=normalFoot(start);
- const normal=WGS84.Inverse(...axisPoint.foot,...start);
- const heading=norm(axisPoint.east+normal.azi2-normal.azi1+(az===270?180:0));
+ const {sign}=entry;
+ const {start,az,heading}=axisStart(entry);
  const radius=bankRadius,centre=direct(start,heading+sign*90,radius);
  const toward=WGS84.Inverse(...centre,...fieldCenter);
  if(toward.s12<=radius)throw Error('Нет внешней касательной к центру');
@@ -95,7 +108,7 @@ function returnToCenter(entry){
  const foot=direct(centre,toward.azi1-sign*(lo+hi)/2,radius);
  const target=norm(WGS84.Inverse(...foot,...fieldCenter).azi1);
  const turn=arc(start,sign,{centre,foot,radius});
- return {...entry,heading,start,bank,target,turn,final:segment(foot,fieldCenter)};
+ return {...entry,az,heading,start,bank,target,turn,final:segment(foot,fieldCenter)};
 }
 
 export function makeTurns(){

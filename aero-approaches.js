@@ -5,7 +5,7 @@ const km=n=>(n/1000).toFixed(3).replace('.',',')+' км';
 const side=t=>t.sign===-1?'влево':'вправо';
 const course=t=>t.side===0?'090°':'270°';
 const direction=n=>n.toFixed(2).padStart(6,'0').replace('.',',')+'°';
-const input=t=>`А ${bearing(t.az)} · ${t.km} км · вход ${t.toCenter?direction(t.heading):bearing(t.heading)} · ${side(t)}`;
+const input=t=>`А ${t.toCenter?direction(t.az):bearing(t.az)} · ${t.km} км · вход ${t.toCenter?direction(t.heading):bearing(t.heading)} · ${side(t)}`;
 
 export const toolsBar=`<div class="an-overlay-tools" hidden>
  <button type="button" data-overlay="show">Заходы</button>
@@ -31,7 +31,7 @@ export function turnCard(turns){
     <b>Т${t.id}</b><span>${input(t)}<small>${back?'Крен '+t.bank+'°':'На '+course(t)} · R ${km(t.turn.radius)}</small></span>
     <i>›</i></button>`).join('')}`).join('')}
   </div>
-  <p class="an-note">Т1–Т4 касаются оси ВПП. Для Т5 и Т6 вход параллелен оси, выход по касательной на центр. Расчёт для штиля, без учёта ввода и вывода из крена.</p>
+  <p class="an-note">Т1–Т4 касаются оси ВПП. Т5 и Т6 лежат на продолжении оси ВПП в 12 км от центра. Выход с дуги по касательной на центр. Расчёт для штиля, без учёта ввода и вывода из крена.</p>
   <p class="an-warn">Только для наземного разбора. Не использовать для выполнения захода.</p>
  </section>`;
 }
@@ -53,7 +53,7 @@ export function bindApproaches(root,map,open,clear){
   state(get('turns'),true);
   const t=map.turns[id-1];
   root.querySelector('.an-turn-info').textContent=t?
-   input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · на центр':
+   input(t)+' · '+(t.toCenter?'крен '+t.bank+'° · '+speed+' км/ч · R '+km(t.turn.radius)+' · с оси на центр':
    'R '+km(t.turn.radius)+' · касательная '+direction(t.target)):
    'Т1 и Т3 → 090° · Т2 и Т4 → 270° · Т5 и Т6 → центр';
  }

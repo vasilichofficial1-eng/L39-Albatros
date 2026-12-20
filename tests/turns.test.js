@@ -41,18 +41,22 @@ test('Путь каждого разворота заканчивается ка
   for(const pt of final.slice(1))sameBearing(inverse(turn.foot,pt).azi1,tangent);
  }
 });
-test('Т5 и Т6 на радиалах 12 км, вход параллелен ВПП, правая дуга и касательная до центра',()=>{
+test('Т5 и Т6 на оси ВПП в 12 км от центра, правая дуга и касательная до центра',()=>{
  assert.equal(bank,30);assert.equal(returns.length,2);near(bankRadius,1669.440860702);
- const axis=inverse(landings[0].point,landings[1].point);
  for(const [i,t] of returns.entries()){
   const {start,turn,heading,target,sign,final}=t;
   assert.equal(t.id,i+5);assert.equal(t.bank,30);assert.equal(sign,1);
-  near(inverse(fieldCenter,start).s12,12000);sameBearing(inverse(fieldCenter,start).azi1,[90,270][i]);
+  near(inverse(fieldCenter,start).s12,12000);sameBearing(inverse(fieldCenter,start).azi1,t.az);
+  near(t.az,[89.9341614,271.6591580][i],.000001);
+  // Both landing points must lie on the same ray behind the start.
+  const ends=landings.map(t=>inverse(start,t.point));
+  sameBearing(ends[0].azi1,ends[1].azi1);
+  sameBearing(heading,ends[0].azi1+180);
+  const length=inverse(landings[0].point,landings[1].point).s12;
+  near(ends[i].s12-ends[1-i].s12,length);
+  near(ends[1-i].s12*Math.sin((ends[0].azi1-ends[1].azi1)*Math.PI/180),0,.0001);
   const tangent=norm(inverse(start,turn.centre).azi1-90);
   sameBearing(tangent,heading);
-  // Independent comparison near the point on the extended axis of the same longitude.
-  const axisDir=WGS84.Direct(...landings[0].point,axis.azi1,axis.s12/2+(i?-12000:12000)).azi2;
-  near(heading,norm(axisDir+180*i),.002);
   assert(turn.sweep>180&&turn.sweep<210);
   near(turn.radius,bankRadius);assert.deepEqual(turn.path[0],start);
   let angle=inverse(turn.centre,start).azi1;
