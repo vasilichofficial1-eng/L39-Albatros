@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {defaultZones,zoneFile,navFile} from '../aero-store.js';
 import {checkedFix,geographic,outline,corners,polar,project,radial,validate,register,inOutline} from '../aero-geo.js';
 
 const sample=()=>({format:'albatros-zones/1',center:[0,179.98],north:'true',edges:'straight',zones:[{id:21,az:[345,15],km:[10,25]}]});
@@ -53,4 +54,30 @@ test('Навигатор доступен из справочника и вкл�
  for(const f of ['aero.css','aero.js','aero-geo.js','aero-map.js','aero-store.js','aero-review.js','aero-position.js','lib/geodesic-2.2.js'])assert(files.includes(f));
  assert(read('app.js').includes('href="#aero"'));
  assert(read('index.html').includes('href="aero.css"'));
+});
+
+test('Встроенный профиль открывается без импорта и сохраняется вместе с навигатором',async t=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+ const manifest=JSON.parse(read('files.json'));
+ assert(manifest.files.includes(zoneFile)&&navFile(zoneFile));
+ assert(!navFile('data/pages.json')&&!navFile('books/rle.pdf'));
+ const bytes=read(zoneFile);
+ const fetch=t.mock.method(globalThis,'fetch',async url=>{
+  assert.equal(url,'./'+zoneFile);
+  return new Response(bytes);
+ });
+ const {profile,response}=await defaultZones();
+ assert.equal(fetch.mock.calls.length,1);
+ assert.equal(await response.text(),bytes);
+ assert.deepEqual(profile.zones.map(z=>z.id),[1,3,4,5,6,7,8,9]);
+ assert(profile.zones.every(z=>z.image?.startsWith('data:image/jpeg;base64,')&&z.anchors?.length===4));
+});
+
+test('Повреждённая или неполная основная схема не считается загруженной',async t=>{
+ const f=t.mock.method(globalThis,'fetch',async()=>new Response('пусто',{status:404}));
+ await assert.rejects(defaultZones());
+ f.mock.mockImplementation(async()=>new Response(JSON.stringify(sample()),{status:206}));
+ await assert.rejects(defaultZones());
+ f.mock.mockImplementation(async()=>new Response('{}'));
+ await assert.rejects(defaultZones());
 });

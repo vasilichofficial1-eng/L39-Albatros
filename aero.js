@@ -2,7 +2,7 @@ import {validate,limits,geographic,outline,norm,project,radial} from './aero-geo
 import {chart} from './aero-map.js';
 import {inspect} from './aero-review.js';
 import {positionPanel} from './aero-position.js';
-import {navOffline,localProfile} from './aero-store.js';
+import {navOffline,localProfile,defaultZones} from './aero-store.js';
 
 const num=(v,d=1)=>v.toFixed(d).replace('.',',');
 const az=v=>v==null?'—':String(Math.round(norm(v))%360).padStart(3,'0')+'°';
@@ -12,15 +12,15 @@ const rose=`<svg viewBox="0 0 100 100" aria-hidden="true" fill="none" stroke="cu
 export function mountAero(main,esc){
  const scope=new AbortController(),{signal}=scope;
  const el=s=>main.querySelector(s);
- let sub,stored=false,profile,ready=false;
+ let sub,stored=false,profile,ready=false,bundled=false;
  main.innerHTML=`<div class="an-page">
   <div class="an-top"><a href="#home" aria-label="К справочнику" class="an-back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
    <div class="an-identity">${rose}<div><h1>Аэронавигатор</h1><small>Учебный режим · не для полёта</small></div></div>
-   <div class="an-tools"><button type="button" class="an-btn" data-nav="offline">Офлайн</button>
+   <div class="an-tools"><button type="button" class="an-btn" data-nav="offline" disabled>Загрузка…</button>
     <button type="button" class="an-btn" data-nav="file" hidden>Профиль</button></div></div>
   <input type="file" accept=".json,application/json" hidden id="profilePicker">
   <div class="an-message" hidden role="status"></div>
-  <div class="an-body"><p class="an-note">Читаем локальный профиль…</p></div>
+  <div class="an-body"><p class="an-note" role="status">Открываем схему зон…</p></div>
  </div>`;
  const body=el('.an-body'),picker=el('#profilePicker'),file=el('[data-nav="file"]'),offline=el('[data-nav="offline"]');
  function message(s){
@@ -31,43 +31,58 @@ export function mountAero(main,esc){
   ready=ok;offline.textContent=ok?'Офлайн ✓':'Сохранить офлайн';offline.classList.toggle('is-good',ok);
   offline.title=ok?'Приложение сохранено на устройстве':'Сохранить навигатор без книг';
  }
- navOffline().then(ok=>{if(!signal.aborted&&!offline.disabled)offlineLabel(ok)}).catch(()=>{});
- offline.onclick=async()=>{
-  if(ready){message(stored?'Навигатор и профиль сохранены в этом браузере.':'Приложение сохранено. Для открытия схемы нужен местный файл зон.');return}
+ const offlineStatus=()=>bundled||stored?'Навигатор и схема доступны без сети.':'Основная схема сохранена. Выбранный файл доступен только в этом окне.';
+ async function saveOffline(response=null,automatic=false){
+  if(ready){if(!automatic)message(offlineStatus());return}
   offline.disabled=true;offline.textContent='Загрузка…';
   try{
-   if(!await navOffline(true))throw Error();
+   if(!await navOffline(true,response))throw Error();
    offlineLabel(true);
-   message(stored?'Навигатор и профиль доступны без сети. Проверьте запуск в авиарежиме.':'Навигатор сохранён без книг. Для просмотра зон откройте личный файл.');
-  }catch{offlineLabel(false);message('Не удалось проверить все файлы. Откройте приложение с сетью и повторите сохранение.')}
+   if(!automatic)message(offlineStatus());
+  }catch{offlineLabel(false);message('Офлайн-копия не готова. Проверьте сеть и повторите сохранение.')}
   finally{offline.disabled=false}
- };
+ }
+ offline.onclick=()=>saveOffline();
+ async function openDefault(){
+  try{
+   const data=await defaultZones(signal);
+   if(signal.aborted)return;
+   message('');start(data.profile,true);saveOffline(data.response,true);
+  }catch{if(!signal.aborted)empty()}
+ }
  function empty(){
-  sub?.abort();profile=null;file.hidden=true;
-  body.innerHTML=`<div class="an-empty"><div>${rose}</div><h2>Откройте схему зон</h2>
-  <p>Выберите личный файл JSON. В нём хранятся центр, границы и снимки. Приложение сохранит их в этом браузере.</p>
-  <button type="button" class="an-btn filled" data-nav="open">Выбрать файл зон</button>
-  <small>Файл остаётся на устройстве. Для работы без сети нажмите «Сохранить офлайн».</small></div>`;
+  sub?.abort();profile=null;file.hidden=true;offline.disabled=true;offlineLabel(false);
+  body.innerHTML=`<div class="an-empty"><div>${rose}</div><h2>Схема пока недоступна</h2>
+  <p>При первом запуске нужна сеть для загрузки зон. Можно также открыть свой файл JSON.</p>
+  <button type="button" class="an-btn filled" data-nav="retry">Повторить загрузку</button>
+  <button type="button" class="an-btn" data-nav="open">Выбрать файл зон</button></div>`;
+  el('[data-nav="retry"]').onclick=()=>{
+   body.innerHTML='<p class="an-note" role="status">Открываем схему зон…</p>';
+   openDefault();
+  };
   el('[data-nav="open"]').onclick=()=>picker.click();
  }
  file.onclick=()=>{
   const dialog=document.createElement('dialog');dialog.className='an-settings';
-  dialog.innerHTML=`<h2>Личный профиль</h2><p>${coord(profile.center)}<br>Зон в файле · ${profile.zones.length}</p>
-    <p>${stored?'Сохранён в этом браузере. На другом устройстве откройте файл заново.':'Доступен до закрытия схемы.'} Сохраните исходный файл на случай очистки данных.</p>
+  dialog.innerHTML=`<h2>${bundled?'Основная схема':'Личный профиль'}</h2><p>${coord(profile.center)}<br>Зон в файле · ${profile.zones.length}</p>
+    <p>${bundled?'Схема из репозитория открывается автоматически. Другой файл можно выбрать только для этого браузера.':stored?'Этот файл выбран в текущем браузере. Можно вернуться к основной схеме.':'Выбранный файл доступен до закрытия схемы.'}</p>
     <button type="button" class="an-btn filled" data-nav="swap">Выбрать другой файл</button>
-    <button type="button" class="an-btn" data-nav="delete">Убрать профиль с устройства</button>
+    <button type="button" class="an-btn" data-nav="delete" ${bundled?'hidden':''}>Вернуть основную схему</button>
     <button type="button" class="an-btn" data-nav="close">Закрыть</button>`;
   main.append(dialog);
   dialog.onclose=()=>dialog.remove();
   dialog.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()};
   el('[data-nav="swap"]').onclick=()=>{dialog.close();picker.click()};
   el('[data-nav="delete"]').onclick=async e=>{
-   if(!e.target.dataset.sure){e.target.dataset.sure='1';e.target.textContent='Подтвердить удаление из браузера';return}
+   if(!e.target.dataset.sure){e.target.dataset.sure='1';e.target.textContent='Убрать личный профиль из браузера';return}
+   e.target.disabled=true;
    try{
-    await localProfile('delete');
+    const data=await defaultZones(signal);
+    if(signal.aborted||!dialog.open)return;
+    if(stored)await localProfile('delete');
     if(signal.aborted)return;
-    dialog.close();stored=false;empty();message('Профиль удалён из браузера. Исходный файл сохранён.');
-   }catch{message('Не удалось удалить профиль из браузера.');dialog.close()}
+    dialog.close();stored=false;message('');start(data.profile,true);saveOffline(data.response,true);
+   }catch{message('Не удалось вернуть основную схему. Выбранный профиль сохранён.');dialog.close()}
   };
   el('[data-nav="close"]').onclick=()=>dialog.close();dialog.showModal();
  };
@@ -82,10 +97,11 @@ export function mountAero(main,esc){
    catch{stored=false}
    if(signal.aborted)return;
    start(parsed);message(stored?'':'Браузер не сохранил профиль. После перезапуска снова выберите файл.');
+   if(!ready)saveOffline(null,true);
   }catch(e){message(e instanceof SyntaxError?'Нужен файл зон в формате JSON. Предыдущий профиль не изменён.':e.message)}
  };
- function start(p){
-  sub?.abort();sub=new AbortController();profile=p;file.hidden=false;
+ function start(p,isDefault=false){
+  sub?.abort();sub=new AbortController();profile=p;bundled=isDefault;file.hidden=false;
   const list=p.zones.slice().sort((a,b)=>a.id-b.id);
   body.innerHTML=`<div class="an-grid">
    <div class="an-left">
@@ -109,7 +125,7 @@ export function mountAero(main,esc){
     <details class="an-help"><summary>Как читать схему</summary>
      <p>Азимуты отсчитаны от истинного севера по часовой стрелке. Дальности соответствуют вершинам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Между вершинами расстояние меняется.</p>
      <p>Нажмите по свободному месту для замера. Двигайте карту пальцем и меняйте масштаб двумя пальцами. «Обзор» возвращает все зоны.</p>
-     <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Данные получены из личного файла.</p>
+     <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
      <p>Браузер выбирает источник позиции. Стрелка показывает путевой угол, круг — точку без известного направления. Высота относительно эллипсоида WGS 84. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
      <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не отсылает профиль или координаты на сервер.</p>
     </details>
@@ -157,9 +173,16 @@ export function mountAero(main,esc){
   }
   positionPanel(body,p,map,sub.signal);select(null);
  }
- localProfile().then(v=>{
+ async function load(){
+  let selected=null;
+  try{
+   const v=await localProfile();
+   if(v)selected=validate(v);
+  }catch{/* Основная схема доступна и без IndexedDB. */}
   if(signal.aborted)return;
-  if(v){stored=true;start(validate(v))}else empty();
- }).catch(()=>{if(!signal.aborted){empty();message('Не удалось прочитать сохранённый профиль. Откройте файл на устройстве.')}});
+  if(selected){stored=true;start(selected);saveOffline(null,true)}
+  else await openDefault();
+ }
+ load();
  return ()=>{scope.abort();sub?.abort()};
 }

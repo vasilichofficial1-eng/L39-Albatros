@@ -1,5 +1,5 @@
 {
-  "revision": "r13",
+  "revision": "r14",
   "files": [
     "aero-geo.js",
     "aero-map.js",
@@ -175,6 +175,7 @@
     "books/pad.part04",
     "books/pop.pdf",
     "books/rle.pdf",
+    "data/L39-Zones.json",
     "data/catalog.json",
     "data/figures.json",
     "data/nav.json",

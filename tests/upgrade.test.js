@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {sources} from '../pdf.js';
+import {navFile,zoneFile} from '../aero-store.js';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12'])for(const saved of [true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved?'есть':'удалена'),async()=>{
+for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12','r13'])for(const saved of prior==='r13'?[true,false,'nav']:[true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved==='nav'?'только навигатор':saved?'есть':'удалена'),async()=>{
  const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],
@@ -22,8 +23,9 @@ for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12'])for(const s
  };
  const before=await caches.open(old);
  for(const p of ['index.html',...(prior==='r4'?['books/pad.pdf']:sources.pad.map(n=>'books/'+n)),'assets/atlas/pad0.bin','data/pages.json','data/catalog.json','training.js','app.js','books/ao.pdf']){
-  if(saved||!p.startsWith('books/'))await before.put(scope+p,new Response('old'));
+  if(saved==='nav'?navFile(p):saved||!p.startsWith('books/'))await before.put(scope+p,new Response('old'));
  }
+ if(saved==='nav')await before.put(scope+'aero.js',new Response('old'));
  const self={registration:{scope},clients:{claim:async()=>{}},skipWaiting:async()=>{},
   addEventListener:(name,fn)=>events[name]=fn};
  const fetch=async u=>new Response(u===scope+'files.json'?read('files.json'):'new');
@@ -35,6 +37,11 @@ for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12'])for(const s
  }
  assert.deepEqual(await caches.keys(),[current]);
  const after=await caches.open(current);
+ assert.equal(await (await after.match(scope+zoneFile)).text(),'new');
+ if(saved==='nav'){
+  for(const p of files)assert.equal(!!await after.match(scope+p),navFile(p),p);
+  return;
+ }
  assert.equal(await after.match(scope+'books/pad.pdf'),undefined);
  for(const p of files)assert.equal(!!await after.match(scope+p),saved||!p.startsWith('books/'),p);
  for(const p of ['data/figures.json','assets/atlas/nav0.bin','assets/atlas/nav0.webp','data/catalog.json','data/pages.json','training.js','app.js','bank.js','method.js','data/nav.json','lib/openjpeg.wasm','lib/jbig2.wasm'])assert.equal(await (await after.match(scope+p)).text(),'new');
