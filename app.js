@@ -1,6 +1,6 @@
 import {lessons} from './method.js';
 import {fragments} from './sections.js';
-import {trainingCards,trainingSources,passages,drills,navReading,illustrations,theoryReading} from './training.js';
+import {trainingCards,trainingSources,passages,drills,navReading,methodReading,illustrations,theoryReading} from './training.js';
 import {cases,questions,updateCatalog} from './study.js';
 import {I,art,logo} from './art.js';
 import {guides} from './guides.js';
@@ -97,7 +97,7 @@ function recentPage(){
  const e=byId.get(historyList[0]);if(!e)return '';
  return `<a class="resume" href="#read/${e.id}">${I('clock',18)}<span>Продолжить чтение</span> ${label(e)} <strong>${esc(e.title)}</strong>${I('arrow',18)}</a>`;
 }
-const foot=()=>`<footer><span>Л-39 · Версия 1.8</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
+const foot=()=>`<footer><span>Л-39 · Версия 1.9</span><button data-action="info">Источники и точность поиска ${I('info',16)}</button></footer>`;
 const studyNames={method:'Методика лётного обучения',cases:'Особые случаи в полёте',questions:'Актуальные вопросы',training:'Карточки тренажа'};
 const repeat=new Set(get('repeat',[]).filter(id=>questions.some(q=>q.id===id)));
 const caseAt=e=>(e?.b==='pop'?questions:cases).find(c=>c.id===params.get('section')&&c.source===e?.id);
@@ -107,17 +107,22 @@ function studyCards(){
  return `<nav class="studyCards" aria-label="Учебные разделы">
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
-  <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>12 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>
+  <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>15 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>
   <a href="#method"><span>${I("book",24)}</span><div><strong>Методика лётного обучения</strong><small>9 тем · обучение, контроль и допуск</small></div>${I("right",18)}</a>
   <a href="#questions"><span>${icon('M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20ZM9 9a3 3 0 1 1 4.5 2.6C12.5 12.2 12 13 12 14m0 3v.1')}</span>
   <div><strong>Актуальные вопросы</strong><small>${many(questions.length,'карточка','карточки','карточек')}</small></div>${I('right',18)}</a>
  </nav>`;
 }
-function navigationSource(pages){
+function navigationSource(pages,drill){
  if(!pages)return '';
- if(pages==='-')return '<p class="sourceNote">Дополнение по определению плотности. Отдельного примера перевода топлива в книге не найдено.</p>';
- const sun=pages==='41, 324';
- return `<p class="sourceNote"><a href="#read/nav${parseInt(pages,10)}">М. А. Чёрный, В. И. Кораблин. «Самолётовождение», 1973 · с. ${esc(pages)}</a> ${pages.split(', ').slice(1).map(x=>`<a href="#read/nav${parseInt(x,10)}">Перейти к с. ${esc(x)}</a>`).join(' ')}${sun?' · Углы и астрономические таблицы. Формула азимута приведена дополнительно по <a href="https://aa.usno.navy.mil/faq/alt_az" target="_blank" rel="noopener noreferrer">USNO ↗</a>.':''}</p>`;
+ if(pages==='-')return '<p class="sourceNote">Плотность приведена по РЛЭ Л‑39, с. 103, п. 466. Пересчёт по определению плотности — учебный пример.</p>';
+ const links=pages.split(', ').map(range=>`<a class="secondary" href="#read/nav${parseInt(range,10)}">${I('book',16)} с. ${esc(range)}</a>`);
+ const sun=drill===12?'<p class="sourceNote">В учебнике приведены правила отсчёта углов и перечень таблиц. Формула азимута — дополнение по <a href="https://aa.usno.navy.mil/faq/alt_az" target="_blank" rel="noopener noreferrer">данным USNO ↗</a>.</p>':'';
+ return `<p class="sourceNote">М. А. Чёрный, В. И. Кораблин · «Самолётовождение», 1973</p><div class="trainReadBar">${links.join('')}</div>${sun}`;
+}
+function methodSources(method){
+ const links=method.lessons.map(n=>`<a class="secondary" href="#method/${n}">${I('book',16)} ${n<7?'Лист 1 · № '+n:'Лист 2'} · ${esc(lessons[n-1][0])}</a>`);
+ return `<div class="trainReadBar">${links.join('')}</div>`;
 }
 function originalLinks(refs){
  const sources=trainingSources(refs,cases,byId);
@@ -140,21 +145,25 @@ function trainingAnswer(item,number){
  const src=drill?drills[drill-1][0]:item.pages;
  let html=za?`<p class="note">ЗА по карточке · ${esc(za)}</p>`:'';
  if(number===8&&refs[0]==='165-150')html+='<p class="sourceNote">Пункт 665 РЛЭ объединяет разрушение остекления и срыв откидной части фонаря.</p>';
- const method={'1.4':2,'2.4':2,'3.4':2,'4.4':2,'5.4':2,'6.4':2,'7.4':2,'8.4':2,'9.4':2,'10.4':2,'11.4':3,'12.4':1,'13.4':1,'14.4':7,'15.4':8}[id];
- if(method)html+=`<a class="secondary" href="#method/${method}">${I('book',16)} МЛО · ${esc(lessons[method-1][0])}</a>`;
- if(id?.endsWith('.4'))html+='<p class="sourceNote">Пояснение для самоподготовки. Порядок занятия определяет утверждённая программа.</p>';
+ const method=item.method;
+ if(method){
+  const label=method.direct?'По конспекту МЛО':'Учебный пример по общим принципам МЛО';
+  html+=`<p class="popLabel">${label}</p>`;
+ }
  if(body)html+=`<div class="trainText">${body.split('\n').map(s=>`<p>${esc(s)}</p>`).join('')}</div>`;
  if(drill){
   const [,formula,units,example]=drills[drill-1];
   html+=`<div class="trainMath">${esc(formula)}</div><p>${esc(units)}</p><div class="trainExample"><strong>Пример расчёта</strong><p>${esc(example)}</p></div>`;
  }
+ if(method)html+=methodSources(method);
+ html+=navigationSource(src,drill);
  if(refs[0]==='150-68')html+=launchMenu(number);
  if(manual)html+=`<div class="trainSources">${passageHTML(number,refs)}</div>`;
  if(refs[0]==='149-265')html+='<p class="sourceNote">Отдельная тема для повторения. Запуск в полёте рассматривается отдельно от отказа на взлёте.</p>'+launchMenu(0);
  if(figures.length)html+=`<div class="figgrid two">${figures.map(figCard).join('')}</div>`;
  if(theoryReading[id])html+=`<details class="trainExtra"><summary>Фрагмент конспекта Попкова ${I('down',17)}</summary>${paperHTML(fragments(theoryReading[id]))}</details>`;
  if(id==='8.1'||id==='9.1')html+='<a class="link related" href="#questions/011">Кривые Жуковского · график и формулы →</a>';
- return html+navigationSource(src)+(manual?'':originalLinks(refs));
+ return html+(manual?'':originalLinks(refs));
 }
 function trainingView(){
  const cards=trainingCards(),card=cards.find(c=>String(c.number)===key);
@@ -169,8 +178,9 @@ function trainingView(){
  if(card.failures.length)sections.push(['Отказы и особые случаи',card.failures.map(([title,...refs])=>({title,refs,manual:true}))]);
  sections.push(['Теория',card.theory.map(([title,body,...refs],i)=>{
   const id=n+'.'+(i+1),manual=['9.2','10.2','12.2'].includes(id);
-  const pages=i===1?navReading[n-1]:i===3?({13:'110–115',14:'115–122',15:'123–124'})[n]:null;
-  return {id,title,body,refs,manual,pages,drill:id==='1.2'?8:id==='13.2'?12:null};
+  const method=i===3?methodReading[n-1]:null;
+  const pages=i===1?navReading[n-1]:method?.pages;
+  return {id,title,body,refs,manual,pages,method,drill:id==='1.2'?8:id==='13.2'?12:null};
  })]);
  if(card.navigation){
   const [title,za,body,...refs]=card.navigation;
@@ -179,10 +189,10 @@ function trainingView(){
  const topics=[];
  const groupHTML=sections.map(([title,items])=>`<section class="trainSection"><h2>${esc(title)} <small>${items.length}</small></h2>${items.map(item=>{
    const id=topics.push(item)-1;
-   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"></div></details>`;
+   return `<details class="trainTopic" data-training-topic="${id}"><summary><span>${item.id?.endsWith('.2')?'<small class="popLabel">Самолётовождение</small>':item.method?'<small class="popLabel">Методика лётного обучения</small>':''}${esc(item.title)}</span>${I('down',18)}</summary><div class="trainBody"></div></details>`;
  }).join('')}</section>`).join('');
  main.innerHTML=`<article class="inner narrow training">${pageHead('Карточка №'+card.number,'Карточки тренажа')}
- <a class="secondary" href="#training">${I('list',17)} Все карточки</a><p class="sourceNote">Для самоподготовки. Фрагменты РЛЭ 2016 года сверяйте с оригиналом и действующей документацией вашего самолёта.</p>${groupHTML}
+ <a class="secondary" href="#training">${I('list',17)} Все карточки</a><p class="sourceNote">Для самоподготовки. Порядок занятий определяет программа обучения. Действия на Л‑39 сверяйте с действующим РЛЭ.</p>${groupHTML}
  <div class="trainNav">${card.number>1?`<a class="secondary" href="#training/${card.number-1}">${I('back',17)} №${card.number-1}</a>`:''}
  ${card.number<cards.length?`<a class="secondary" href="#training/${card.number+1}">№${card.number+1} ${I('arrow',17)}</a>`:''}</div>${foot()}</article>`;
  for(const node of $$('[data-training-topic]')){

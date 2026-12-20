@@ -38,6 +38,24 @@ with sync_playwright() as p:
             block.locator('.trainMath').wait_for()
             assert 'Пример расчёта' in block.inner_text()
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+        for card in range(1,16):
+            page.goto(url+f'#training/{card}')
+            theory=page.locator('.trainSection').nth(1 if card<=12 else 0)
+            for i,link in [(1,'#read/nav'),(3,'#method/')]:
+                topic=theory.locator('[data-training-topic]').nth(i)
+                topic.locator('summary').first.click()
+                topic.locator(f'a[href^="{link}"]').first.wait_for()
+                assert len(topic.locator('.trainText').first.inner_text())>160
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
+            if card in (9,10,12):
+                theory.locator('.trainSources .trainText').first.wait_for()
+            if card==3:
+                theory.locator('a[href="#read/nav150"]').first.click()
+                page.locator('#page canvas').wait_for()
+                page.go_back()
+                theory.locator('[data-training-topic][open]').first.wait_for()
+                theory.locator('a[href="#method/8"]').click()
+                page.locator('.lesson[open]').get_by_text('Ошибки и решения').wait_for()
         for number in ('011','012'):
             page.goto(url+'#questions/'+number)
             page.wait_for_function("document.querySelectorAll('.paperPart canvas').length===2")

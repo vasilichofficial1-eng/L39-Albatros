@@ -110,3 +110,36 @@ test('Фрагменты конспекта привязаны к новым в�
  assert.equal(fragments('polar').at(-1).bottom,fragments('quality')[0].top);
  assert.equal(fragments('recover').at(-1).bottom,246);
 });
+
+import {navReading,methodReading} from '../training.js';
+import {lessons} from '../method.js';
+test('Самолётовождение и МЛО во всех карточках ведут на страницы и темы с текстом',()=>{
+ const nav=read('data/nav.json');
+ const check=spec=>{
+  for(const part of spec.split(', ')){
+   assert.match(part,/^\d+(?:–\d+)?$/);
+   const [start,end=start]=part.split('–').map(Number);
+   assert.ok(start<=end,part);
+   for(let p=start;p<=end;p++)assert.ok(byId.has('nav'+p)&&nav['nav'+p]?.[0].trim(),part);
+  }
+ };
+ assert.equal(methodReading.length,15);
+ assert.equal(navReading.length,15);
+ for(const [i,card] of trainingCards().entries()){
+  check(navReading[i]);
+  const m=methodReading[i];
+  assert.ok(m.lessons.length&&m.lessons.every(n=>lessons[n-1]?.[1].length));
+  if(m.pages)check(m.pages);
+  if(!card.navigation)continue;
+  if(card.number===7){
+   assert.ok(card.navigation.includes('rle103'));
+   assert.ok(drills[i][3].includes(String(400*0.775)));
+  }else check(drills[i][0]);
+ }
+ assert.deepEqual(methodReading[14].lessons,[7,8]);
+ assert.match(theoryTopics[0][3][1],/Совместное пилотирование/i);
+ assert.match(theoryTopics[1][3][1],/Розыгрыш полёта/i);
+ assert.match(theoryTopics[1][1][1],/Восемь элементов/);
+ assert.match(theoryTopics[2][1][1],/пять правил/);
+ assert.match(theoryTopics[3][1][1],/подписать время/);
+});

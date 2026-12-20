@@ -616,3 +616,6 @@ body[data-view=read] #head,body[data-view=read] #mobile{display:none}
 @media(min-width:1160px){.shelf{grid-template-columns:repeat(4,minmax(0,1fr))}.studyCards{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.studyCards>a{padding:14px;gap:10px}.studyCards strong{font-size:16px}.studyCards small{font-size:12px}}
 @media(max-width:550px){.starts{padding:12px}.startGrid a{font-size:13px;padding:10px}.startGrid small{font-size:11px}.bookhero.nav>div:last-child{width:100%}.bookhero.nav .art{opacity:.22}.bookhero.nav h2{font-size:19px}.popSheet .answerMeta span{max-width:100%}}
 @media(max-width:360px){.startGrid{grid-template-columns:1fr}}
+.training .popLabel{display:block;color:var(--accent);font-size:12px;font-weight:600;line-height:1.45;margin:0 0 5px}
+.training p.popLabel{margin-bottom:10px}
+.training .trainReadBar .secondary svg{flex-shrink:0}
