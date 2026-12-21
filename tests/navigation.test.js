@@ -119,7 +119,7 @@ test('Карта на телефоне и компьютере, привязка
  const labels=[],cards=[],anchors=[],rotations=[],segments=[];
  const ctx=new Proxy({fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
   beginPath(){this.path=[]},moveTo(x,y){this.path.push([x,y])},lineTo(x,y){this.path.push([x,y])},
-  stroke(){if(this.strokeStyle==='#71dfff')segments.push(this.path)},
+  stroke(){if(this.strokeStyle==='#c6ff61')segments.push(this.path)},
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
  const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
  const taps=[];

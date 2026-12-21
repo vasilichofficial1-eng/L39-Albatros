@@ -132,7 +132,7 @@ export function journal(root,map,signal,callbacks,store=flightStore()){
   waiting=true;paint();message.textContent='Читаем GPX…';
   try{
    if(file.size>limits.bytes)throw Error('Файл больше 18 МБ.');
-   const xml=await file.text();
+   const xml=await file.text().catch(()=>{throw Error('Не удалось прочитать GPX. Сохраните файл на устройство и выберите его ещё раз.')});
    if(signal.aborted||ticket!==actionVersion)return;
    if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('GPX с описанием сущностей не поддерживается.');
    const doc=new DOMParser().parseFromString(xml,'application/xml');

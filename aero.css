@@ -92,7 +92,6 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
  .an-empty{margin:5vh auto 0}
 }
 @media(max-width:390px){.an-top .an-tools{margin-left:auto}.an-top .an-btn{font-size:10px;padding:6px}.an-identity small{font-size:9px}}
-@media(min-width:861px){.an-left{position:sticky;top:var(--top)}}
 .an-layers,.an-options,.an-runway-tabs{display:flex;align-items:center;gap:7px}
 .an-terrain{display:flex;gap:5px;align-items:center}
 .an-terrain button{--swatch:#ff913f;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:35px;background:#122637;border:1px solid #385161;border-radius:9px;color:#98adbf;font-size:13px;font-weight:700;padding:6px 10px}
@@ -169,7 +168,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-signal{position:absolute;pointer-events:none;top:10px;right:10px;max-width:calc(100% - 76px);padding:6px 10px;border:1px solid #437775;border-radius:9px;background:#071823f0;color:#94f2df;font-size:12px;font-weight:700;line-height:1.4;text-align:right}
 .an-signal[data-state=waiting]{color:#ffcf91;border-color:#915f32}
 .an-signal[data-state=recording]{color:#ffadbf;border-color:#ab596f}
-.an-signal[data-state=archive]{color:#97e3ff;border-color:#4987a2}
+.an-signal[data-state=archive]{color:#d5ff94;border-color:#86b74d}
 .an-import{display:block;color:var(--ink);font-size:13px;min-height:36px;font-weight:700;margin-bottom:4px}
 .an-journal{border-top:1px solid var(--rule);margin-top:9px;padding:14px 0 2px}
 .an-journal h2{font-size:16px}
@@ -188,8 +187,9 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-log-actions button:last-child{color:#ffb0bb}
 .an-review{padding:9px 14px;background:#102f44;border-bottom:1px solid #2f6784;color:#90e7ff;font-size:13px}
 .an-review .an-btn{min-height:35px;font-size:12px;padding:6px 10px;flex-shrink:0}
-.an-review input{display:block;width:100%;accent-color:#79dbff;height:31px;margin:3px 0}
+.an-review input{display:block;width:100%;accent-color:#c6ff61;height:31px;margin:3px 0}
 .an-track-values{color:#dcf0ff;font-size:12px;line-height:1.5}
+.an-review b{color:#d5ff94}
 @media(max-width:420px){
  .an-device-options{gap:0 10px}
  .an-device-options label,.an-signal{font-size:11px}

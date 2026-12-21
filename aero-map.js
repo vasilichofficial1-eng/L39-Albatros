@@ -132,13 +132,14 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   ctx.lineWidth=3.5;ctx.strokeStyle='#0b1725';ctx.strokeText(str,x,y);
   ctx.fillStyle=color;ctx.fillText(str,x,y);
  }
- function trail(points,screen,color){
+ function trail(points,screen){
+  const color='#c6ff61';
   let path=[];
   function stroke(){
    if(path.length===1)circle(path[0],3,'#061527',color,1.5);
    else if(path.length){
-    line(path,'#071a2d',5);
-    line(path,color,2.7);
+    line(path,'#081e19',6);
+    line(path,color,3.2);
    }
    path=[];
   }
@@ -237,17 +238,17 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   if(archive){
    const start=screen(archive.points[0]),end=screen(archive.points.at(-1));
-   trail(archive.path,screen,'#71dfff');
+   trail(archive.path,screen);
    for(const [q,name,color,dy] of [[start,'СТАРТ','#96ffcf',-19],[end,'ФИНИШ','#ffcd87',19]]){
     circle(q,5,'#051426',color,2);
     text(name,[q[0],q[1]+dy],color,11,800);
    }
    const point=screen(archive.points[cursor]);
-   circle(point,9,'#071a2d','#0f6377',3);
+   circle(point,9,'#071a2d','#347343',3);
    circle(point,7,'#fff',null,2);
    circle(point,2.5,null,'#fff');
   }else{
-   trail(track,screen,'#72d6ff');
+   trail(track,screen);
    if(visibleFix)drawAircraft(ctx,fix,aircraft,angle,w,h,scale,flightRect);
    else if(fix)text('Самолёт за краем карты',[w/2,h-44],'#ffcf91',12);
   }
