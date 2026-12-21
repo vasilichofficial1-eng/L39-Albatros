@@ -32,8 +32,8 @@ export function drawBoundaries(areas,ctx,screen,scale,w,h){
  ctx.save();
  ctx.transform(e[0]-x,e[1]-y,n[0]-x,n[1]-y,x,y);
  ctx.lineJoin='round';
- ctx.fillStyle='#ffdfa324';
- const width=.8+.45*detail;
+ ctx.fillStyle='#ffdfa333';
+ const width=1.1+.5*detail;
  for(const {path,center,radius} of areas){
   const r=radius*scale;
   if(r<2)continue;
@@ -41,8 +41,8 @@ export function drawBoundaries(areas,ctx,screen,scale,w,h){
   if(a+r<-2||a-r>w+2||b+r<-2||b-r>h+2)continue;
   ctx.globalAlpha=Math.min(1,(r-2)/4);
   ctx.fill(path,'evenodd');
-  ctx.lineWidth=(width+1.4)/scale;ctx.strokeStyle='#19192083';ctx.stroke(path);
-  ctx.lineWidth=width/scale;ctx.strokeStyle='#ffe2adcb';ctx.stroke(path);
+  ctx.lineWidth=(width+1.4)/scale;ctx.strokeStyle='#19192099';ctx.stroke(path);
+  ctx.lineWidth=width/scale;ctx.strokeStyle='#ffe2adf0';ctx.stroke(path);
  }
  ctx.restore();
 }

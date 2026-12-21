@@ -48,7 +48,7 @@ test('Поворот, отсечение за экраном и постоянн
   const [i,j,k,l,m,n]=matrix,[x,y]=areas[0].path.loops[0][0],[u,v]=screen([x,y]);
   assert(Math.hypot(i*x+k*y+m-u,j*x+l*y+n-v)<1e-8);
   assert.deepEqual(fills,['evenodd']);
-  assert.deepEqual(strokes,[2.65,1.25]);
+  assert.deepEqual(strokes,[3,1.6]);
  }
 });
 test('Все контуры включены в автономный комплект, в том числе Тихорецк',t=>{
