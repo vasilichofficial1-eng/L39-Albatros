@@ -23,7 +23,7 @@ export function townSearch(spots,site){
   <label>Найти на карте<input type="search" placeholder="Станица, город или хутор" autocomplete="off"></label>
   <div class="an-results"></div>
   <p>Мелкие населённые пункты видны при увеличении. Выбор из списка показывает подпись и приближает участок. Координаты обозначают ориентир внутри населённого пункта.</p>
-  <p>Песочным цветом выделены границы населённых пунктов по данным OpenStreetMap. Если контура нет, остаётся точка с названием. Кнопка «Нас. пункты» скрывает и границы, и названия.</p>
+  <p>Песочным цветом выделены границы населённых пунктов по данным OpenStreetMap от 21.12.2026. Контуры входят в офлайн-карту. Если контура нет, остаётся точка с названием. Кнопка «Нас. пункты» скрывает и границы, и названия.</p>
   <p>Источник — <a href="https://github.com/NickyX3/russia_settlements" rel="noopener noreferrer" target="_blank">Минздрав РФ, ЦПУР, NickyX3</a>. Региональная выборка, сокращённые поля и округлённые координаты. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>.</p>
  </details>`;
 }

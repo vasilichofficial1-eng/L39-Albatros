@@ -63,9 +63,9 @@ export function bindLayers(root,map,focus,report,signal){
   const {running,seen,saved,total}=status;
   const complete=saved===total;
   const b=status.borders,info=el('.an-border-state');
-  info.hidden=!b||b.saved;
+  info.hidden=!b||!!b.seen;
   if(!info.hidden)info.textContent=b.running?'Загружаем границы населённых пунктов…':
-   (b.seen?'Границы видны, но не сохранены.':'Границы населённых пунктов недоступны.')+' Для повтора нажмите «Сохранить офлайн».';
+   'Границы населённых пунктов недоступны. Для повтора нажмите «Сохранить офлайн».';
   const f=status.features;
   terrain.hidden=!f||f.saved===f.total;
   if(f&&!terrain.hidden)terrain.textContent=f.running?'Трассы, ж/д, реки · загрузка '+f.seen+' из '+f.total:

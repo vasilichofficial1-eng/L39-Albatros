@@ -2,7 +2,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {camera} from '../aero-aircraft.js';
 import {projection,fieldCenter} from '../aero-field.js';
-import {boundaries,drawBoundaries,townBoundaries} from '../aero-boundaries.js';
+import {readFileSync} from 'node:fs';
+import {encode} from '../scripts/build-towns.mjs';
+import {navFile} from '../aero-store.js';
+import {townFile,boundaries,drawBoundaries,townBoundaries} from '../aero-boundaries.js';
 
 const view=projection(fieldCenter);
 const point=(lat,lon)=>({lat,lon});
@@ -26,16 +29,16 @@ class TestPath{
 }
 test('Контуры собираются из разнонаправленных частей, сохраняют вырезы и исключают незамкнутые линии',t=>{
  mock(t,'Path2D',TestPath);
- const areas=boundaries(data,view);
+ const areas=boundaries(encode(data),view);
  assert.equal(areas.length,1);
  assert.deepEqual(areas[0].path.loops.map(l=>l.length),[4,3]);
- assert.throws(()=>boundaries({...data,remark:'timeout'},view));
- assert.throws(()=>boundaries({elements:[way([a,b,d])]},view));
- assert.equal(boundaries({elements:[way([a,b,d,a])]},view).length,1);
+ assert.throws(()=>encode({...data,remark:'timeout'}));
+ assert.throws(()=>encode({elements:[way([a,b,d])]}));
+ assert.equal(boundaries(encode({elements:[way([a,b,d,a])]}),view).length,1);
 });
 test('Поворот, отсечение за экраном и постоянная толщина границы при приближении',t=>{
  mock(t,'Path2D',TestPath);
- const areas=boundaries(data,view);
+ const areas=boundaries(encode(data),view);
  for(const scale of [18,100]){
   const {screen}=camera(390,640,[0,0],scale,74);
   let matrix;
@@ -48,24 +51,37 @@ test('Поворот, отсечение за экраном и постоянн
   assert.deepEqual(strokes,[2.65,1.25]);
  }
 });
-test('Неполный ответ не попадает в кэш, резервный источник и повторное открытие без сети',async t=>{
+test('Все контуры включены в автономный комплект, в том числе Тихорецк',t=>{
  mock(t,'Path2D',TestPath);
- mock(t,'navigator',{onLine:true});
- const files=new Map(),calls=[];
- mock(t,'caches',{open:async()=>({match:async k=>files.get(k)?.clone(),put:async(k,r)=>files.set(k,r)})});
- mock(t,'fetch',async(url,opts)=>{
-  assert.equal(opts.credentials,'omit');assert.equal(opts.referrerPolicy,'no-referrer');
-  calls.push(new URL(url));
-  return Response.json(calls.length===1?{...data,remark:'error'}:data);
+ const read=p=>JSON.parse(readFileSync(new URL('../'+p,import.meta.url)));
+ assert(navFile(townFile)&&read('files.json').files.includes(townFile));
+ const areas=boundaries(read(townFile),view);
+ assert.equal(areas.length,933);
+ assert(areas.every(a=>a.radius>0&&Number.isFinite(a.radius)));
+ const [x,y]=view.toMap([45.854722,40.125833]);
+ assert(areas.some(area=>area.path.loops.some(loop=>{
+  let inside=false;
+  for(let i=0,j=loop.length-1;i<loop.length;j=i++){
+   const [u,v]=loop[i],[a,b]=loop[j];
+   if((v>y)!==(b>y)&&x<(a-u)*(y-v)/(b-v)+u)inside=!inside;
+  }
+  return inside;
+ })));
+});
+test('Без доступа к внешним серверам загружается файл приложения. Повтор после обрыва',async t=>{
+ mock(t,'Path2D',TestPath);
+ mock(t,'navigator',{onLine:false});
+ const calls=[];
+ mock(t,'fetch',async url=>{
+  calls.push(url);
+  return calls.length===1?new Response(null,{status:206}):Response.json(encode(data));
  });
  let state;
- const make=()=>townBoundaries(view,()=>{},s=>state=s,new AbortController().signal);
- await make().load();
- assert.equal(calls.length,2);
- assert.equal(calls[0].search,calls[1].search);
- assert.deepEqual(state,{running:false,saved:true,seen:1});
- navigator.onLine=false;
- await make().load();
- assert.equal(calls.length,2);
- assert.deepEqual(state,{running:false,saved:true,seen:1});
+ const layer=townBoundaries(view,()=>{},s=>state=s,new AbortController().signal);
+ await layer.load();
+ assert.deepEqual(state,{running:false,seen:0});
+ await layer.load();
+ await layer.load();
+ assert.deepEqual(calls,['./'+townFile,'./'+townFile]);
+ assert.deepEqual(state,{running:false,seen:1});
 });

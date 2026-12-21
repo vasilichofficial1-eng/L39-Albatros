@@ -1,3 +1,4 @@
+import {townFile} from './aero-boundaries.js';
 import {prepare} from './offline.js';
 import {validate} from './aero-geo.js';
 
@@ -9,7 +10,7 @@ export async function defaultZones(signal){
  return {profile,response};
 }
 export function navFile(f){
- return !f.includes('/')||f===zoneFile||/^data\/(catalog|figures)\.json$/.test(f)||
+ return !f.includes('/')||f===zoneFile||f===townFile||/^data\/(catalog|figures)\.json$/.test(f)||
   /^lib\/geodesic-/.test(f)||/^assets\/(icon|manrope|flight\.webp)/.test(f);
 }
 

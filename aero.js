@@ -33,7 +33,7 @@ export function mountAero(main,esc){
  function syncOffline(){
   if(signal.aborted)return;
   const total=(pack?.total||0)+(pack?.features?.total||0)+(pack?.borders?1:0);
-  const saved=(pack?.saved||0)+(pack?.features?.saved||0)+(pack?.borders?.saved?1:0);
+  const saved=(pack?.saved||0)+(pack?.features?.saved||0)+(pack?.borders?.seen?1:0);
   const running=pack?.running||pack?.features?.running||pack?.borders?.running;
   ready=baseReady&&saved===total;
   offline.disabled=saving||!!running;
