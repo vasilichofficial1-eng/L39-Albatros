@@ -3,7 +3,8 @@ import {chart} from './aero-map.js';
 import {toolsBar,turnCard,bindApproaches} from './aero-approaches.js';
 import {townSearch,bindTownSearch} from './aero-places.js';
 import {fieldCard,bar,sources,bindLayers} from './aero-layers.js';
-import {positionPanel,positionUI,followUI} from './aero-position.js';
+import {positionPanel,positionUI,followUI,deviceUI} from './aero-position.js';
+import {reviewUI} from './aero-journal.js';
 import {navOffline,localProfile,defaultZones} from './aero-store.js';
 
 const num=(v,d=1)=>v.toFixed(d).replace('.',',');
@@ -125,7 +126,9 @@ export function mountAero(main,esc){
      ${bar}
      ${toolsBar}
      ${followUI}
+     ${reviewUI}
      <div class="an-canvas"><canvas aria-label="Карта пилотажных зон. Выбрать зону можно кнопками в списке."></canvas>
+      ${deviceUI}
      </div>
      <div class="an-key"><span><b>№</b> Высота выхода</span><span><i></i> Центр · Аз / D</span><span>Границы · Аз</span></div>
      ${sources}
@@ -149,7 +152,9 @@ export function mountAero(main,esc){
      <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
      <p>«Включить позицию» закрепляет самолёт в центре. Карта поворачивается по направлению движения. Кнопка «Путь вверх» переключает ориентацию. Для перемещения карты отключите «Самолёт в центре». «Демо» показывает вымышленные данные без обращения к геопозиции.</p>
      <p>ПУ — истинный путевой угол по данным устройства. Курс носа может отличаться из-за сноса. V — скорость относительно земли. H — высота над эллипсоидом WGS 84. Отсчёт высот выхода не задан. Сравнивать их с H напрямую нельзя. При отсутствии направления карта ориентируется на север, самолёт выделяется серым цветом и знаком вопроса. Прочерк означает отсутствие данных. Метка скрывается при ошибке, точности хуже 100 м или возрасте данных более 5 с.</p>
-     <p>След за последние 600 измерений хранится в памяти. При сворачивании и выходе позиционирование отключается, след очищается. Приложение не передаёт трек поставщику снимков. Базовые снимки сохраняются для фиксированного района. При ручном увеличении со связью загружаются более детальные фрагменты видимой области. При привязке к устройству используются только сохранённые фрагменты. Откройте нужные места заранее. Галочка «Офлайн» относится к базовому комплекту. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
+     <p>После первого включения позиция запускается при открытии карты. Снимите отметку «Позиция при открытии», чтобы отключить автозапуск. При потере сигнала поиск продолжается. Если координаты неточные, разрешите браузеру точную геопозицию в настройках телефона. Телефон сам оценивает точность, подмену координат схема не распознаёт.</p>
+     <p>«Начать запись» сохраняет трек в журнале этого браузера. Нажмите «Стоп» для завершения, затем «На карте» для разбора по точкам. На линии пропущены участки без свежих данных. Когда экран заблокирован или приложение свёрнуто, запись приостанавливается. При возврате к открытой карте она продолжается. При выходе из раздела запись завершается. Без записи хранится временный след до 600 точек.</p>
+     <p>Приложение не передаёт трек поставщику снимков. Базовые снимки сохраняются для фиксированного района. При ручном увеличении со связью загружаются более детальные фрагменты видимой области. При привязке к устройству и просмотре трека используются только сохранённые фрагменты. Откройте нужные места заранее. Галочка «Офлайн» относится к базовому комплекту. Переход в Google Maps открывает выбранную точку или центр видимой карты на внешнем сайте.</p>
     </details>
    </aside></div>`;
   const reset=el('[data-nav="reset"]'),out=el('.an-measure'),detail=el('.an-detail');
@@ -195,7 +200,9 @@ export function mountAero(main,esc){
    select(list.find(z=>z.id===+btn.dataset.zone));
    if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
   };
+  let position;
   function select(z){
+   position?.closeReview();
    map.select(z);layers.side(null);turnState(null);measure();
    el('.an-title').textContent=z?'Зона №'+z.id:'Все зоны';
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
@@ -216,8 +223,8 @@ export function mountAero(main,esc){
     ${z.approxCut?'<p class="an-warn">Пунктир обозначает приблизительный срез угла.</p>':''}`;
   }
   el('.an-key').hidden=!list.some(z=>z.target);
-  positionPanel(body,p,map,sub.signal,()=>select(null));
   if(site)openTurn();else select(null);
+  position=positionPanel(body,p,map,sub.signal,()=>select(null));
   layers.start();
  }
  async function load(){

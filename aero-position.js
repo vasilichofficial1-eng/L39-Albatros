@@ -1,5 +1,7 @@
 import {checkedFix,limits,project,radial,polar,norm} from './aero-geo.js';
 import {instruments,bearing,heightLabel,speedLabel} from './aero-aircraft.js';
+import {journal,journalUI} from './aero-journal.js';
+import {duration} from './aero-tracks.js';
 
 export const positionUI=`<div class="an-pos">
  <div class="an-flex">
@@ -10,7 +12,14 @@ export const positionUI=`<div class="an-pos">
   </div>
  </div>
  <div class="an-values"></div>
+ <div class="an-device-options">
+  <label><input type="checkbox" data-nav="auto">Позиция при открытии</label>
+  <label><input type="checkbox" data-nav="awake" checked>Не гасить экран</label>
+ </div>
+ <small class="an-awake" hidden></small>
+ ${journalUI}
 </div>`;
+export const deviceUI='<div class="an-signal" hidden></div>';
 export const followUI=`<div class="an-follow" hidden>
  <button type="button" data-nav="locate" aria-pressed="false">Самолёт в центре</button>
  <button type="button" data-nav="turn" aria-pressed="false">Путь вверх</button>
@@ -22,12 +31,22 @@ export function example(seconds){
  const speed=360,r=4.6,az=norm(315+seconds*speed/3600/r*180/Math.PI);
  return {demo:true,xy:polar(az,r),accuracy:0,speed,course:norm(az+90),altitude:1100,vertical:null};
 }
-export function positionPanel(root,profile,map,signal,overview=()=>{}){
+export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  const el=s=>root.querySelector(s),status=el('.an-status'),out=el('.an-values');
  const nav=k=>el('[data-nav="'+k+'"]');
  const toggle=nav('pos'),loc=nav('locate'),turn=nav('turn'),demo=nav('demo');
  const modeText=el('.an-orientation'),controls=el('.an-follow'),flag=el('.an-demo-flag');
+ const auto=nav('auto'),awake=nav('awake'),wakeNote=el('.an-awake'),badge=el('.an-signal');
  let watch=null,timer,version=0,last=null,track=[],active='',follow=false,trackUp=true;
+ let lastTime=0,retryAt=0,suspended=false,wake=null,wakeVersion=0,restoreFollow=false,log;
+ const key='l39:aero:'+window.location?.pathname.replace(/index\.html$/,'');
+ function pref(name,fallback){
+  try{return window.localStorage.getItem(key+name)??fallback}catch{return fallback}
+ }
+ function save(name,on){
+  try{window.localStorage.setItem(key+name,on?'1':'0')}catch{/* Current tab only. */}
+ }
+ auto.checked=pref('auto','0')==='1';awake.checked=pref('awake','1')==='1';
  const fixed=(n,d=0)=>n.toFixed(d).replace('.',',');
  const press=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const board=el('.an-board');
@@ -38,28 +57,69 @@ export function positionPanel(root,profile,map,signal,overview=()=>{}){
   const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':'Север вверх · км';
   if(modeText.textContent!==title)modeText.textContent=title;
  });
+ function updateBadge(){
+  const f=log?.flight;
+  const accuracy=last?'±'+Math.ceil(last.coords.accuracy)+' м':status.textContent;
+  badge.hidden=active!=='device'&&!log?.reviewing;
+  badge.setAttribute('data-state',log?.reviewing?'archive':!last?'waiting':f?'recording':'ok');
+  badge.textContent=log?.reviewing?'АРХИВ · трек':(f?(last?'● Запись ':'● Пауза ')+duration(f.count?f.end-f.start:0)+' · ':'')+accuracy;
+  controls.hidden=!active||!!log?.reviewing;
+  out.hidden=!!log?.reviewing;
+ }
  function reset(msg,clear=false){
   last=null;status.textContent=msg;out.textContent='';
   status.classList.remove('is-good');
   if(clear)track=[];else if(track.at(-1))track.push(null);
-  map.update(null,track);
+  log?.gap();map.update(null,track);updateBadge();
+ }
+ function releaseScreen(){
+  wakeVersion++;wakeNote.hidden=true;
+  const handle=wake;wake=null;
+  if(handle)handle.release().catch(()=>{});
+ }
+ async function keepScreen(){
+  releaseScreen();
+  if(!awake.checked||active!=='device'||suspended||document.hidden||signal.aborted)return;
+  const token=wakeVersion;
+  wakeNote.hidden=false;
+  wakeNote.textContent='Запрашиваем активный экран…';
+  try{
+   const lock=await navigator.wakeLock.request('screen');
+   if(token!==wakeVersion){await lock.release();return}
+   wake=lock;wakeNote.textContent='Экран остаётся включённым, пока карта открыта.';
+   lock.addEventListener('release',()=>{
+    if(wake!==lock)return;
+    wake=null;wakeNote.textContent='Телефон снял удержание экрана. Возможна автоблокировка.';
+   },{once:true});
+  }catch{
+   if(token===wakeVersion)wakeNote.textContent='Телефон не разрешил удерживать экран. Возможна автоблокировка.';
+  }
+ }
+ function clearWatch(){
+  version++;clearInterval(timer);
+  if(watch!==null)navigator.geolocation.clearWatch(watch);
+  watch=null;
  }
  function stop(msg='Геопозиция выключена'){
   const wasDemo=active==='demo';
-  version++;active='';
-  if(watch!==null)navigator.geolocation.clearWatch(watch);
-  watch=null;clearInterval(timer);
+  active='';suspended=false;lastTime=0;
+  clearWatch();releaseScreen();log?.finish();
   toggle.textContent='Включить позицию';press(toggle,false);
   demo.textContent='Демо';press(demo,false);demo.hidden=false;
   controls.hidden=true;flag.hidden=true;map.lock(false,true);
   reset(msg,true);
+  log?.paint();
   if(wasDemo&&!signal.aborted)overview();
  }
  function attach(which){
   if(active)stop();
   active=which;controls.hidden=false;flag.hidden=which!=='demo';
   demo.hidden=which==='device';
-  map.lock(true,true);showMap();
+  map.lock(true,true);showMap();log?.paint();
+ }
+ function measured(pos){
+  const c=pos.coords,xy=project(profile.center,[c.latitude,c.longitude]);
+  return {xy,time:pos.timestamp,lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,...instruments(c)};
  }
  function show(f){
   const {az,km}=radial(f.xy);
@@ -68,55 +128,118 @@ export function positionPanel(root,profile,map,signal,overview=()=>{}){
    ['А от центра',az===null||km<=f.accuracy/1000?'—':fixed(az,1)+'°'],['До центра',fixed(km,2)+' км']];
   const html=parts.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('');
   if(out.innerHTML!==html)out.innerHTML=html;
-  track.push(f.xy);if(track.length>600)track.shift();
+  track.push(f.xy);
+  if(!log.recording&&track.length>600)track=track.slice(-600);
+  if(!f.demo)log.sample(f);
   map.update(f,track);
  }
  function refresh(){
-  if(!last)return;
+  if(active!=='device'||suspended||document.hidden)return;
+  if(!last){
+   if(Date.now()>=retryAt)observe();
+   return;
+  }
   const err=checkedFix(last);
-  if(err){reset(err);return}
+  if(err){reset(err+' · ищем сигнал');observe();return}
   const age=Math.max(0,(Date.now()-last.timestamp)/1000);
   status.textContent='Устройство · ±'+Math.ceil(last.coords.accuracy)+' м · '+fixed(age,1)+' с';
+  updateBadge();
  }
- function start(){
-  if(!window.isSecureContext||!navigator.geolocation)return stop('Нужны HTTPS и доступ к геопозиции');
-  attach('device');const ticket=++version;
-  reset('Запрашиваем позицию…',true);
-  toggle.textContent='Отключить позицию';press(toggle,true);
+ function observe(){
+  if(active!=='device'||suspended||document.hidden||signal.aborted)return;
+  clearWatch();
+  const ticket=version;
+  retryAt=Date.now()+12000;
   timer=setInterval(refresh,500);
   try{
-   watch=navigator.geolocation.watchPosition(pos=>{
-    if(ticket!==version||document.hidden)return;
-    if(last&&pos.timestamp<=last.timestamp)return;
+   const handle=navigator.geolocation.watchPosition(pos=>{
+    if(ticket!==version||document.hidden||signal.aborted)return;
+    if(pos.timestamp<=lastTime)return;
     const err=checkedFix(pos);
-    if(err)return reset(err);
+    if(err)return reset(err+' · ждём уточнения');
     if(last&&pos.timestamp-last.timestamp>limits.age)reset('Перерыв связи');
-    const c=pos.coords,point=[c.latitude,c.longitude],xy=project(profile.center,point);
-    if(Math.hypot(...xy)>1000)return reset('Дальше 1 000 км от центра схемы');
-    last=pos;status.classList.add('is-good');
-    show({xy,accuracy:c.accuracy,...instruments(c)});refresh();
+    const fix=measured(pos);
+    if(Math.hypot(...fix.xy)>1000)return reset('Дальше 1 000 км от центра схемы');
+    last=pos;lastTime=pos.timestamp;status.classList.add('is-good');
+    show(fix);refresh();
    },err=>{
-    if(ticket!==version)return;
-    if(err.code===1)stop('Доступ запрещён в настройках браузера');
-    else reset(err.code===3?'Нет свежих данных · ждём позицию':'Позиция недоступна');
+    if(ticket!==version||signal.aborted)return;
+    if(err.code===1){
+     auto.checked=false;save('auto',false);stop('Разрешите точную геопозицию в настройках браузера');
+    }else{
+     reset(err.code===3?'Нет свежих данных · ищем сигнал':'Позиция недоступна · повторяем');
+     retryAt=Date.now()+4000;
+    }
    },{enableHighAccuracy:true,maximumAge:0,timeout:10000});
+   if(ticket===version)watch=handle;
+   else navigator.geolocation.clearWatch(handle);
   }catch{stop('Геопозиция недоступна')}
  }
+ function start(remember=true){
+  if(!window.isSecureContext||!navigator.geolocation){
+   stop('Нужны HTTPS и доступ к геопозиции');return false;
+  }
+  log.closeReview(false);
+  if(remember){auto.checked=true;save('auto',true)}
+  attach('device');
+  reset('Ищем точную позицию…',true);
+  toggle.textContent='Отключить позицию';press(toggle,true);
+  suspended=document.hidden;
+  observe();keepScreen();
+  return active==='device';
+ }
  function preview(){
+  log.closeReview(false);
   overview();attach('demo');const ticket=++version;
   reset('Демо · пример показаний',true);demo.textContent='Стоп';press(demo,true);
   const since=performance.now();
   const tick=()=>{if(ticket===version&&!document.hidden)show(example((performance.now()-since)/1000))};
   tick();timer=setInterval(tick,200);
  }
- toggle.onclick=()=>active==='device'?stop():start();
+ log=journal(root,map,signal,{
+  center:profile.center,
+  demo:()=>active==='demo',
+  enable:()=>active==='device'||start(false),
+  begin(){
+   track=[];map.lock(true,trackUp);showMap();
+   if(last&&!checkedFix(last))show(measured(last));
+   else map.update(null,track);
+  },
+  changed:updateBadge,
+  enter(){
+   if(active==='demo')stop();
+   restoreFollow=follow;overview();el('.an-title').textContent='Трек полёта';
+  },
+  leave(restore){
+   if(restore){overview();if(active==='device'&&restoreFollow)map.lock(true,trackUp)}
+  }
+ },store);
+ toggle.onclick=()=>{
+  if(active==='device'){auto.checked=false;save('auto',false);stop()}
+  else start();
+ };
+ auto.onchange=()=>{
+  save('auto',auto.checked);
+  if(auto.checked&&active!=='device')start();
+ };
+ awake.onchange=()=>{save('awake',awake.checked);keepScreen()};
  demo.onclick=()=>active==='demo'?stop():preview();
  loc.onclick=()=>map.lock(!follow,trackUp);
  turn.onclick=()=>map.lock(true,!follow||!trackUp);
- document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&active)stop('Позиция отключена при сворачивании');
- },{signal});
- window.addEventListener('pagehide',()=>stop(),{signal});
+ function pause(){
+  if(active==='demo')return stop();
+  if(active!=='device'||suspended)return;
+  suspended=true;clearWatch();releaseScreen();reset('Пауза · карта свёрнута');
+ }
+ function resume(){
+  if(!suspended||document.hidden||active!=='device')return;
+  suspended=false;reset('Ищем точную позицию…');observe();keepScreen();
+ }
+ document.addEventListener('visibilitychange',()=>document.hidden?pause():resume(),{signal});
+ window.addEventListener('pagehide',pause,{signal});
+ window.addEventListener('pageshow',resume,{signal});
  signal.addEventListener('abort',()=>stop(),{once:true});
- return stop;
+ log.paint();
+ if(auto.checked)start();
+ return {stop,closeReview:()=>log.closeReview(false)};
 }

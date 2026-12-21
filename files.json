@@ -1,11 +1,12 @@
 {
-  "revision": "r24",
+  "revision": "r25",
   "files": [
     "aero-aircraft.js",
     "aero-annotations.js",
     "aero-approaches.js",
     "aero-field.js",
     "aero-geo.js",
+    "aero-journal.js",
     "aero-landmarks.js",
     "aero-layers.js",
     "aero-map.js",
@@ -14,6 +15,7 @@
     "aero-satellite.js",
     "aero-settlements.js",
     "aero-store.js",
+    "aero-tracks.js",
     "aero-turns.js",
     "aero-vector.js",
     "aero.css",

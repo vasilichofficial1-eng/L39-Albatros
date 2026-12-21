@@ -116,8 +116,10 @@ test('Карта на телефоне и компьютере, привязка
  stub(t,'ResizeObserver',class{constructor(fn){resize=fn}observe(){}disconnect(){}});
  stub(t,'window',Object.assign(new EventTarget(),{devicePixelRatio:2}));
  let w=355,h=465;
- const labels=[],cards=[],anchors=[],rotations=[];
+ const labels=[],cards=[],anchors=[],rotations=[],segments=[];
  const ctx=new Proxy({fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
+  beginPath(){this.path=[]},moveTo(x,y){this.path.push([x,y])},lineTo(x,y){this.path.push([x,y])},
+  stroke(){if(this.strokeStyle==='#71dfff')segments.push(this.path)},
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
  const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
  const taps=[];
@@ -184,5 +186,16 @@ test('Карта на телефоне и компьютере, привязка
  }
  chartUI.update(null,[]);anchors.length=0;paint();
  assert.equal(anchors.length,1);
+ const points=[-3,-2,1,3].map((d,i)=>({lat:data.center[0]+d*.016,lon:data.center[1]+d*.03,gap:i===2}));
+ chartUI.history(points);chartUI.update(example(1),[]);chartUI.seek(1);
+ labels.length=0;anchors.length=0;segments.length=0;paint();
+ assert.equal(anchors.length,1,'В архиве нет самолёта с текущей позицией');
+ assert.deepEqual(segments.map(path=>path.length),[2,2]);
+ for(const title of ['СТАРТ','ФИНИШ']){
+  const tag=labels.find(([v])=>v===title);
+  assert(tag&&tag[1]>=0&&tag[1]<=w&&tag[2]>=0&&tag[2]<=h);
+ }
+ chartUI.history(null);labels.length=0;segments.length=0;paint();
+ assert(!labels.some(([v])=>v==='СТАРТ'));assert.equal(segments.length,0);
  controller.abort();
 });

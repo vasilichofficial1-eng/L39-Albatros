@@ -40,6 +40,13 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const home=mid(low,high);
  const pointers=new Map();
  let w=1,h=1,scale=1,base=1,center=origin,highlight=null,fix=null,track=[],pin=null,follow=false,fitMode='all';
+ let archive=null,cursor=0;
+ const projected=new WeakMap();
+ function trackPoint(pt){
+  if(!pt)return null;
+  if(!projected.has(pt))projected.set(pt,view.fromRadial(pt));
+  return projected.get(pt);
+ }
  let drag=null,raf=0,marks=[],showLine=true,active=-1;
  let trackUp=true,showLabels=true,notifyMode=()=>{},flightRect=null;
  const rings=new Map(),rays=new Map();
@@ -60,6 +67,12 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(mode!=='town')town=null;
   if(mode==='all'&&w<540&&site)center=[home[0]+Math.max(0,22-(w-300)*.08)/scale,home[1]];
   notifyMode({follow,trackUp,rotating:false});
+  if(mode==='archive'&&archive){
+   const {lo,hi}=archive;
+   center=mid(lo,hi);
+   scale=Math.min((w-84)/Math.max(1,hi[0]-lo[0]),(h-112)/Math.max(1,hi[1]-lo[1]),220);
+   freeView=false;
+  }
   if(mode==='field'&&rows.length){
    const pts=active<0?rows.flatMap(r=>[r.xy,r.marks[1].xy]):[rows[active].xy,rows[active].marks[1].xy];
    const left=pts.reduce((a,b)=>a[0]<b[0]?a:b),right=pts.reduce((a,b)=>a[0]>b[0]?a:b);
@@ -119,6 +132,22 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   ctx.lineWidth=3.5;ctx.strokeStyle='#0b1725';ctx.strokeText(str,x,y);
   ctx.fillStyle=color;ctx.fillText(str,x,y);
  }
+ function trail(points,screen,color){
+  let path=[];
+  function stroke(){
+   if(path.length===1)circle(path[0],3,'#061527',color,1.5);
+   else if(path.length){
+    line(path,'#071a2d',5);
+    line(path,color,2.7);
+   }
+   path=[];
+  }
+  for(const pt of points){
+   if(!pt){stroke();continue}
+   path.push(screen(pt));
+  }
+  stroke();
+ }
  function paint(){
   raf=0;marks=[];
   ctx.clearRect(0,0,w,h);ctx.lineJoin='round';ctx.lineCap='round';
@@ -128,7 +157,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const grid=step*(step*scale<22?5:step*scale<45?2:1);
   const maxR=Math.hypot(...center)+range/2;
   const minR=Math.max(0,Math.hypot(...center)-range/2);
-  const visible=bg?bg.draw(ctx,screen,scale,w,h,angle,center,freeView):0;
+  const visible=bg?bg.draw(ctx,screen,scale,w,h,angle,center,freeView&&!archive):0;
   const onMap=visible>0;
   onMove(googleLink(view.toLL(center),Math.log2(view.world*scale/256)),onMap,bg?.detailStatus?.()||'');
   for(let a=0;a<360;a+=15){
@@ -181,10 +210,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   circle(o,full?8:4,'#e8f6ff','#0a1c2c',1.5);circle(o,full?3:1.7,null,'#fff');
   if(full)line([[x-14,y],[x-6,y]],'#fff',1.5);
   if(labelCenter)text('ЦЕНТР',[x,y+25],'#d9e5ef',10);
-  for(let i=1;i<track.length;i++){
-   if(track[i]&&track[i-1])line([screen(track[i-1]),screen(track[i])],'#73b8ff',2);
-  }
-  const aircraft=fix?screen(fix.xy):null;
+  const aircraft=fix&&!archive?screen(fix.xy):null;
   const visibleFix=aircraft&&aircraft[0]>=0&&aircraft[1]>=0&&aircraft[0]<=w&&aircraft[1]<=h;
   if(rows.length&&showLine&&scale<19)reserved.push([x-75,y-8,150,42]);
   flightRect=null;
@@ -200,14 +226,31 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(town){
    const [a,b]=screen(town.xy);reserved.push([a-7,b-7,14,14]);
   }
+  if(archive)for(const pt of [archive.points[0],archive.points.at(-1),archive.points[cursor]]){
+   const [u,v]=screen(pt);reserved.push([u-34,v-32,68,64]);
+  }
   const labels=annotate(ctx,shapes,screen,o,w,h,highlight,showLabels,reserved,line,circle,text,fitMode==='all'&&site&&!fix);
   marks=labels.marks;
   if(overlays.towns){
    const blocked=labels.taken.concat(plan?.keepClear||[],marks.map(m=>[m.pos[0]-9,m.pos[1]-9,18,18]));
    drawPlaces(ctx,spots,town,screen,scale,w,h,blocked,circle,text);
   }
-  if(visibleFix)drawAircraft(ctx,fix,aircraft,angle,w,h,scale,flightRect);
-  else if(fix)text('Самолёт за краем карты',[w/2,h-44],'#ffcf91',12);
+  if(archive){
+   const start=screen(archive.points[0]),end=screen(archive.points.at(-1));
+   trail(archive.path,screen,'#71dfff');
+   for(const [q,name,color,dy] of [[start,'СТАРТ','#96ffcf',-19],[end,'ФИНИШ','#ffcd87',19]]){
+    circle(q,5,'#051426',color,2);
+    text(name,[q[0],q[1]+dy],color,11,800);
+   }
+   const point=screen(archive.points[cursor]);
+   circle(point,9,'#071a2d','#0f6377',3);
+   circle(point,7,'#fff',null,2);
+   circle(point,2.5,null,'#fff');
+  }else{
+   trail(track,screen,'#72d6ff');
+   if(visibleFix)drawAircraft(ctx,fix,aircraft,angle,w,h,scale,flightRect);
+   else if(fix)text('Самолёт за краем карты',[w/2,h-44],'#ffcf91',12);
+  }
   drawNorth(ctx,angle);
   const bar=grid*scale;
   line([[14,h-19],[14,h-14],[14+bar,h-14],[14+bar,h-19]],'#bad1df',1.5);
@@ -269,6 +312,26 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;showLine=true;fit('field')},
   select(z){active=-1;highlight=z;pin=null;fit(z?'one':'all')},
   clearPin(){pin=null;render()},
+  history(points){
+   archive=null;pin=null;
+   if(!points?.length){if(fitMode==='archive')fitMode='';render();return}
+   const path=[],lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
+   const coords=points.map(p=>{
+    const xy=view.toMap([p.lat,p.lon]);
+    for(const i of [0,1]){lo[i]=Math.min(lo[i],xy[i]);hi[i]=Math.max(hi[i],xy[i])}
+    if(p.gap)path.push(null);
+    path.push(xy);return xy;
+   });
+   archive={points:coords,path,lo,hi};cursor=coords.length-1;
+   active=-1;highlight=null;fit('archive');
+  },
+  seek(index){
+   if(!archive?.points[index])return;
+   cursor=index;
+   const p=archive.points[index],[u,v]=camera(w,h,center,scale).screen(p);
+   if(u<16||u>w-16||v<16||v>h-16){center=p;fitMode=''}
+   render();
+  },
   zoom,fit,
   onMode(fn){notifyMode=fn;mode()},
   lock(on,rotate=trackUp){
@@ -278,7 +341,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   },
   update(f,points){
    fix=f?{...f,xy:view.fromRadial(f.xy)}:null;
-   track=points.map(pt=>pt?view.fromRadial(pt):null);
+   track=points.map(trackPoint);
    if(follow&&fix)center=fix.xy;mode();render();
   }
  };
