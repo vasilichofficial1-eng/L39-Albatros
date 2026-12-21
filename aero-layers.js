@@ -17,7 +17,7 @@ export const bar=`<div class="an-layers">
  <span class="an-demo-flag" hidden>ДЕМО · условные данные</span>
  <a class="an-google" data-map-link rel="noopener noreferrer" target="_blank" title="Открыть видимый участок в Google Maps" href="https://www.google.com/maps/">Google Maps ↗</a>
  </div>`;
-export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-hd" hidden></div><div class="an-ground-state" hidden></div>
+export const sources=`<div class="an-sources"><div class="an-sat-state"></div><div class="an-hd" hidden></div><div class="an-ground-state" hidden></div><div class="an-ground-state an-border-state" hidden></div>
  <div class="an-credits"><div class="an-imagery-credit">${credit}</div>
  <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> (ODbL)</div></div>`;
 const dist=m=>Math.round(m).toLocaleString('ru-RU')+' м';
@@ -62,6 +62,10 @@ export function bindLayers(root,map,focus,report,signal){
   if(!site||!status)return;
   const {running,seen,saved,total}=status;
   const complete=saved===total;
+  const b=status.borders,info=el('.an-border-state');
+  info.hidden=!b||b.saved;
+  if(!info.hidden)info.textContent=b.running?'Загружаем границы населённых пунктов…':
+   (b.seen?'Границы видны, но не сохранены.':'Границы населённых пунктов недоступны.')+' Для повтора нажмите «Сохранить офлайн».';
   const f=status.features;
   terrain.hidden=!f||f.saved===f.total;
   if(f&&!terrain.hidden)terrain.textContent=f.running?'Трассы, ж/д, реки · загрузка '+f.seen+' из '+f.total:

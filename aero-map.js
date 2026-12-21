@@ -1,6 +1,7 @@
 import {outline,inOutline,polar,radial,geographic,project} from './aero-geo.js';
 import {makeField,projection,drawField,sameField,googleLink} from './aero-field.js';
 import {satellite} from './aero-satellite.js';
+import {townBoundaries} from './aero-boundaries.js';
 import {landmarks} from './aero-landmarks.js';
 import {overlay} from './aero-turns.js';
 import {drawRing,drawTurns,turnLayout,selectTurns,groupFor} from './aero-approaches.js';
@@ -55,11 +56,12 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const world=point=>camera(w,h,center,scale,up()).world(point);
  const mode=()=>notifyMode({follow,trackUp,rotating:follow&&trackUp&&Number.isFinite(fix?.course)});
  const render=()=>{if(!signal.aborted&&!raf)raf=requestAnimationFrame(paint)};
- let imagery=null,features=null;
+ let imagery=null,features=null,borders=null;
  function updateCoverage(){
-  if(imagery)report({...imagery,features});
+  if(imagery)report({...imagery,features,borders});
  }
  const bg=site?satellite(view,render,data=>{imagery=data;updateCoverage()},signal):null;
+ const towns=site?townBoundaries(view,render,data=>{borders=data;updateCoverage()},signal):null;
  const terrain=site?landmarks(view,render,data=>{features=data;updateCoverage()},signal):null;
  function fit(mode){
   fitMode=mode;follow=false;center=home;scale=base;freeView=true;
@@ -180,6 +182,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const pos=screen(view.fromRadial(polar(fitMode==='all'?315:0,r)));
    if(pos[0]>8&&pos[0]<w-45&&pos[1]>8&&pos[1]<h-8)text(label,[pos[0]+5,pos[1]],'#86a5b8',10,500,'left');
   }
+  if(overlays.towns)towns?.draw(ctx,screen,scale,w,h);
   terrain?.draw(ctx,screen,scale,w,h,overlays);
   const reserved=[];
   if(site&&overlays.ring)drawRing(ring,screen,scale,w,h,line,text,reserved);
@@ -307,7 +310,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    shown=selectTurns(routes,group,id);showLine=true;active=-1;highlight=null;pin=null;fit('turns');
   },
   place(item){town=item;overlays.towns=true;active=-1;highlight=null;pin=null;fit('town')},
-  field:rows,start(){terrain?.load();bg?.start()},retry(){terrain?.load();bg?.retry()},
+  field:rows,start(){towns?.load();terrain?.load();bg?.start()},retry(){towns?.load();terrain?.load();bg?.retry()},
   labels(on){showLabels=on;render()},
   axis(on){showLine=on;render()},
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;showLine=true;fit('field')},

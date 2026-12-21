@@ -1,9 +1,10 @@
 {
-  "revision": "r26",
+  "revision": "r27",
   "files": [
     "aero-aircraft.js",
     "aero-annotations.js",
     "aero-approaches.js",
+    "aero-boundaries.js",
     "aero-field.js",
     "aero-geo.js",
     "aero-journal.js",

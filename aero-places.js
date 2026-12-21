@@ -23,6 +23,7 @@ export function townSearch(spots,site){
   <label>Найти на карте<input type="search" placeholder="Станица, город или хутор" autocomplete="off"></label>
   <div class="an-results"></div>
   <p>Мелкие населённые пункты видны при увеличении. Выбор из списка показывает подпись и приближает участок. Координаты обозначают ориентир внутри населённого пункта.</p>
+  <p>Песочным цветом выделены границы населённых пунктов по данным OpenStreetMap. Если контура нет, остаётся точка с названием. Кнопка «Нас. пункты» скрывает и границы, и названия.</p>
   <p>Источник — <a href="https://github.com/NickyX3/russia_settlements" rel="noopener noreferrer" target="_blank">Минздрав РФ, ЦПУР, NickyX3</a>. Региональная выборка, сокращённые поля и округлённые координаты. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>.</p>
  </details>`;
 }
@@ -49,7 +50,7 @@ export function bindTownSearch(root,spots,open){
 const intersects=([x,y,w,h],[a,b,c,d],gap=0)=>x<a+c+gap&&x+w+gap>a&&y<b+d+gap&&y+h+gap>b;
 export function drawPlaces(ctx,spots,selected,screen,scale,w,h,used,circle,text){
  const min=scale<4?40000:scale<6?14000:scale<10?4700:scale<15?1100:scale<22?400:0;
- const labels=selected?[selected,...spots]:spots;
+ const labels=selected?[selected,...spots.filter(t=>t!==selected)]:spots;
  const occupied=used.concat([[0,0,53,53],[0,h-41,115,41]]);
  for(const t of labels){
   const focus=t===selected;
