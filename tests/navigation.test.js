@@ -97,8 +97,7 @@ test('Сигнал устройства, отключение слежения, 
  const coords={latitude:data.center[0],longitude:data.center[1],accuracy:5,heading:89,speed:35,altitude:52};
  pos({timestamp:now,coords});assert.equal(state.course,89);assert.equal(state.speed,126);
  assert.equal(state.demo,undefined);
- nav('turn').onclick();assert.deepEqual(mode,{follow:true,trackUp:false});
- nav('turn').onclick();nav('locate').onclick();assert.deepEqual(mode,{follow:false,trackUp:true});
+ map.lock(false,true);nav('locate').onclick();assert.deepEqual(mode,{follow:true,trackUp:true});
  pos({timestamp:now+5,coords:{...coords,accuracy:501}});assert.equal(state,null);
  nav('pos').onclick();assert(closed);assert.equal(state,null);
  nav('demo').onclick();assert.equal(state.demo,true);assert.equal(el('.an-demo-flag').hidden,false);
@@ -165,16 +164,9 @@ test('Карта на телефоне и компьютере, привязка
    for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX,clientY,button:0,pointerId:1}));
    assert.deepEqual(taps.pop(),[group,group.ids[0]]);
   }
-  for(const id of [5,6]){
-   chartUI.approach(groupFor(id),id);labels.length=0;paint();
-   for(const title of ['Т'+id,'КТА']){
-    const tag=labels.find(([v])=>v===title);
-    assert(tag&&tag[1]>=0&&tag[1]<=w&&tag[2]>=0&&tag[2]<=h);
-   }
-  }
  }
  chartUI.approach();labels.length=0;paint();
- assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,6);
+ assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,4);
  assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');
  chartUI.select(data.zones[1]);labels.length=0;paint();
  for(const value of ['045°','068°','057° · 57 км','1500 м'])assert(labels.some(([v])=>v===value),value);
@@ -185,6 +177,17 @@ test('Карта на телефоне и компьютере, привязка
   anchors.length=0;rotations.length=0;paint();
   assert.deepEqual(anchors[0],[w/2,h/2]);close(rotations[0],0);close(rotations.at(-1),-course*Math.PI/180);
  }
+ let mode;
+ chartUI.onMode(m=>mode=m);
+ chartUI.update({...example(2),course:90},[]);
+ for(const [type,clientX] of [['pointerdown',100],['pointermove',140],['pointerup',140]]){
+  canvas.dispatchEvent(Object.assign(new Event(type),{clientX,clientY:120,button:0,pointerId:1}));
+ }
+ assert.equal(mode.follow,false);assert.equal(mode.frozen,90);
+ chartUI.update({...example(2),course:100},[]);anchors.length=0;paint();
+ close(anchors[0][0],w/2+40);close(anchors[0][1],h/2);
+ chartUI.lock(true,true);anchors.length=0;paint();
+ assert.deepEqual(anchors[0],[w/2,h/2]);assert.equal(mode.rotating,true);
  chartUI.update(null,[]);anchors.length=0;paint();
  assert.equal(anchors.length,1);
  const points=[-3,-2,1,3].map((d,i)=>({lat:data.center[0]+d*.016,lon:data.center[1]+d*.03,gap:i===2}));

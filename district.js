@@ -102,7 +102,7 @@ function routeInfo(id,side){
  '<div class="dt-stats"><span>МПУ '+(p.mpu==null?'—':String(p.mpu).padStart(3,'0')+'°')+'</span><span>'+(p.km==null?'—':p.km+' км')+'</span><strong data-time></strong></div></div>').join('')+
  '<div class="dt-pair"><span>'+(a.some(p=>p.km==null)?'По заполненным строкам':'Сумма по таблице')+'</span><b data-total></b></div>';
 }
-export function catalog(button,onSelect,signal){
+export function catalog(button,onSelect,signal,currentSide){
  const d=document.createElement('dialog');
  d.className='dt-panel';d.setAttribute('aria-label','Тихорецк · учебные таблицы');
  d.innerHTML=`<div class="dt-head"><b>Тихорецк</b><button data-close aria-label="Закрыть">✕</button></div>
@@ -156,7 +156,7 @@ export function catalog(button,onSelect,signal){
   }
  };
  dir.onchange=render;speed.oninput=timings;
- button.onclick=()=>{render();d.showModal()};
+ button.onclick=()=>{if(currentSide)dir.value=String(currentSide());render();d.showModal()};
  return button.onclick;
 }
 export function selection(tab,id,side){

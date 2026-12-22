@@ -1,3 +1,4 @@
+import {prepareRoutes,drawRoutes,fromBeacon} from './aero-routes.js';
 import {outline,inOutline,polar,radial,geographic,project} from './aero-geo.js';
 import {makeField,projection,drawField,sameField,googleLink} from './aero-field.js';
 import {satellite} from './aero-satellite.js';
@@ -42,7 +43,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const home=mid(low,high);
  const pointers=new Map();
  let w=1,h=1,scale=1,base=1,center=origin,highlight=null,fix=null,track=[],pin=null,follow=false,fitMode='all';
- let district=null;
+ let district=null,courseMap=null,frozen=0;
  let archive=null,cursor=0;
  const projected=new WeakMap();
  function trackPoint(pt){
@@ -54,9 +55,9 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  let trackUp=true,showLabels=true,notifyMode=()=>{},flightRect=null;
  const rings=new Map(),rays=new Map();
  const spots=placesFor(view,shapes,site);
- const up=()=>orientation(fix,follow,trackUp);
+ const up=()=>frozen||orientation(fix,follow,trackUp);
  const world=point=>camera(w,h,center,scale,up()).world(point);
- const mode=()=>notifyMode({follow,trackUp,rotating:follow&&trackUp&&Number.isFinite(fix?.course)});
+ const mode=()=>notifyMode({follow,trackUp,frozen,rotating:follow&&trackUp&&Number.isFinite(fix?.course)});
  const render=()=>{if(!signal.aborted&&!raf)raf=requestAnimationFrame(paint)};
  let imagery=null,features=null,borders=null;
  function updateCoverage(){
@@ -66,7 +67,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const towns=site?townBoundaries(view,render,data=>{borders=data;updateCoverage()},signal):null;
  const terrain=site?landmarks(view,render,data=>{features=data;updateCoverage()},signal):null;
  function fit(mode){
-  fitMode=mode;follow=false;center=home;scale=base;freeView=true;
+  fitMode=mode;follow=false;frozen=0;center=home;scale=base;freeView=true;
   if(mode!=='turns')shown=routes;
   if(mode!=='town')town=null;
   if(mode==='all'&&w<540&&site)center=[home[0]+Math.max(0,22-(w-300)*.08)/scale,home[1]];
@@ -93,7 +94,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   if(mode==='turns'&&turns.length){
    const {focus,paths,links,group}=shown;
-   const extent=t=>t.toCenter?t.curve.concat(t.finalLine):t.curve;
+   const extent=t=>t.curve;
    const pts=focus?extent(focus):paths.flatMap(extent).concat(group?links.flatMap(l=>l.points):ring);
    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
    const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)];
@@ -121,7 +122,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const padX=w<540?Math.max(72,129-w*.13):Math.min(228,w*.26);
   const padY=w<540?Math.min(218,h*.45):Math.min(154,h*.32);
   base=Math.max(.001,Math.min((w-padX)/Math.max(1,high[0]-low[0]),(h-padY)/Math.max(1,high[1]-low[1])));
-  if(fitMode)fit(fitMode);else {scale*=base/previous;render()}
+  if(fitMode)fit(fitMode);else {if(!follow&&!frozen)scale*=base/previous;render()}
  }
  const ro=new ResizeObserver(resize);ro.observe(canvas);resize();
  signal.addEventListener('abort',()=>{ro.disconnect();cancelAnimationFrame(raf)});
@@ -171,7 +172,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const visible=bg?bg.draw(ctx,screen,scale,w,h,angle,center,freeView&&!archive):0;
   const onMap=visible>0;
   onMove(googleLink(view.toLL(center),Math.log2(view.world*scale/256)),onMap,bg?.detailStatus?.()||'');
-  for(let a=0;a<360;a+=15){
+  if(!courseMap)for(let a=0;a<360;a+=15){
    const ray=a+':'+Math.ceil(maxR/100);
    if(!rays.has(ray)){
     if(rays.size>160)rays.clear();
@@ -179,7 +180,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    line(rays.get(ray).map(screen),onMap?'#d7edff52':a%90===0?'#375569':'#223849',1,a%90?[3,6]:[]);
   }
-  for(let r=Math.max(grid,Math.ceil(minR/grid)*grid);r<=maxR;r+=grid){
+  if(!courseMap)for(let r=Math.max(grid,Math.ceil(minR/grid)*grid);r<=maxR;r+=grid){
    const id=r.toFixed(6);
    if(!rings.has(id)){
     if(rings.size>=40)rings.delete(rings.keys().next().value);
@@ -194,7 +195,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   terrain?.draw(ctx,screen,scale,w,h,overlays);
   const reserved=[];
   if(site&&overlays.ring&&!district)drawRing(ring,screen,scale,w,h,line,text,reserved);
-  for(const s of shapes){
+  if(!courseMap)for(const s of shapes){
    const focus=highlight===s.z,muted=highlight&&!focus;
    const color=focus?'#ffc27a':muted?'#81c9ce':'#68ffeb';
    const vs=s.polygon.map(screen);
@@ -209,19 +210,21 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   const plan=site&&!district&&fitMode!=='field'?turnLayout(shown,screen,scale,w,h):null;
   const full=!rows.length||!showLine||scale>95;
-  const toCenter=shown.group&&(shown.links.some(l=>l.to===0)||shown.paths.some(t=>t.toCenter));
-  const labelCenter=fitMode==='field'||(shown.focus?shown.focus.toCenter:full||scale<20||toCenter);
+  const toCenter=shown.group&&(shown.links.some(l=>l.to===0));
+  const labelCenter=fitMode==='field'||(shown.focus?false:full||scale<20||toCenter);
   if(labelCenter&&toCenter)reserved.push([x-23,y+17,46,16]);
-  if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
+  if(showLine&&rows.length&&!courseMap)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
   turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
   if(pin){
    const pt=screen(pin);
-   line([o,pt],'#ffc37a',1.5,[5,5]);circle(pt,6,'#ffc37a','#16202c',2);
+   line([courseMap?screen(courseMap.origin):o,pt],'#ffc37a',1.5,[5,5]);circle(pt,6,'#ffc37a','#16202c',2);
    circle(pt,2,null,'#ffc37a');
   }
-  circle(o,full?8:4,'#e8f6ff','#0a1c2c',1.5);circle(o,full?3:1.7,null,'#fff');
-  if(full)line([[x-14,y],[x-6,y]],'#fff',1.5);
-  if(labelCenter)text(site?'КТА':'ЦЕНТР',[x,y+25],'#d9e5ef',10);
+  if(!courseMap){
+   circle(o,full?8:4,'#e8f6ff','#0a1c2c',1.5);circle(o,full?3:1.7,null,'#fff');
+   if(full)line([[x-14,y],[x-6,y]],'#fff',1.5);
+   if(labelCenter)text(site?'КТА':'ЦЕНТР',[x,y+25],'#d9e5ef',10);
+  }
   const aircraft=fix&&!archive?screen(fix.xy):null;
   const visibleFix=aircraft&&aircraft[0]>=0&&aircraft[1]>=0&&aircraft[0]<=w&&aircraft[1]<=h;
   if(rows.length&&showLine&&scale<19)reserved.push([x-75,y-8,150,42]);
@@ -247,7 +250,8 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const blocked=labels.taken.concat(plan?.keepClear||[],marks.map(m=>[m.pos[0]-9,m.pos[1]-9,18,18]));
    drawPlaces(ctx,spots,town,screen,scale,w,h,blocked,circle,text);
   }
-  if(district)drawDistrict(ctx,district,ll=>screen(view.toMap(ll)),w,h,true);
+  if(courseMap)drawRoutes(ctx,courseMap,screen,w,h,scale,showLabels,flightRect,visibleFix?aircraft:null);
+  else if(district)drawDistrict(ctx,district,ll=>screen(view.toMap(ll)),w,h,true);
   else if(site&&showLine&&scale>24){
    const [u,v]=screen(view.toMap(field.rsbn));
    circle([u,v],3.5,'#ffcf83','#06192a',2);
@@ -296,9 +300,18 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const curr=[...pointers.values()];
   if(drag&&d2(drag,point)<4)return;
   const from=drag|| (prev.length>1?mid(...prev):prev[0]),to=curr.length>1?mid(...curr):curr[0];
-  if(curr.length>1)zoom(d2(...curr)/Math.max(1,d2(...prev)),from);
-  drag=null;if(follow)return;fitMode='';
-  center=[center[0]-(to[0]-from[0])/scale,center[1]+(to[1]-from[1])/scale];render();
+  if(curr.length>1){
+   zoom(d2(...curr)/Math.max(1,d2(...prev)),from);
+   if(follow)return;
+  }
+  drag=null;
+  if(follow){
+   // Freeze the orientation under the finger so the first move never jumps.
+   frozen=up();follow=false;mode();
+  }
+  fitMode='';
+  const a=world(from),b=world(to);
+  center=[center[0]+a[0]-b[0],center[1]+a[1]-b[1]];render();
  },{signal});
  canvas.addEventListener('pointerup',e=>{
   const tap=xy(e);
@@ -311,7 +324,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    if(!follow&&start)openTurn(groupFor(start.id),start.id);
    else if(z&&!follow&&!district)choose(z);
    else if(Math.hypot(...at)<=2000){
-    pin=at;measure(radial(view.toRadial(at)),view.toLL(at));render();
+    pin=at;const ll=view.toLL(at);measure(courseMap?fromBeacon(ll):radial(view.toRadial(at)),ll);render();
    }
   }
   pointers.delete(e.pointerId);drag=null;
@@ -328,11 +341,11 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   labels(on){showLabels=on;render()},
   axis(on){showLine=on;render()},
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;showLine=true;fit('field')},
-  district(s){district=s;active=-1;highlight=null;pin=null;fit('district')},
-  select(z){district=null;active=-1;highlight=z;pin=null;fit(z?'one':'all')},
+  district(s,keepView=false){district=s;courseMap=s.tab===0?prepareRoutes(s,view.toMap):null;active=-1;highlight=null;pin=null;if(keepView)render();else fit('district')},
+  select(z){courseMap=null;district=null;active=-1;highlight=z;pin=null;fit(z?'one':'all')},
   clearPin(){pin=null;render()},
   history(points){
-   archive=null;pin=null;if(points?.length)district=null;
+   archive=null;pin=null;if(points?.length){district=null;courseMap=null}
    if(!points?.length){if(fitMode==='archive')fitMode='';render();return}
    const path=[],lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
    const coords=points.map(p=>{
@@ -354,7 +367,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   zoom,fit,
   onMode(fn){notifyMode=fn;mode()},
   lock(on,rotate=trackUp){
-   follow=on;trackUp=rotate;
+   follow=on;frozen=0;trackUp=rotate;
    if(follow){fitMode='';freeView=false;if(fix)center=fix.xy}
    mode();render();
   },

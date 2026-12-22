@@ -1,5 +1,5 @@
 {
-  "revision": "r30",
+  "revision": "r31",
   "files": [
     "aero-aircraft.js",
     "aero-annotations.js",
@@ -13,6 +13,7 @@
     "aero-map.js",
     "aero-places.js",
     "aero-position.js",
+    "aero-routes.js",
     "aero-satellite.js",
     "aero-settlements.js",
     "aero-store.js",

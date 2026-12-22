@@ -4,13 +4,13 @@ import {readFileSync} from 'node:fs';
 import {WGS84} from '../lib/geodesic-2.2.js';
 import {fieldCenter,landings,projection,makeField,drawField} from '../aero-field.js';
 import {norm,polar,outline,inOutline} from '../aero-geo.js';
-import {makeTurns,overlay,bankRadius,ring15,speed,bank} from '../aero-turns.js';
+import {makeTurns,overlay,ring15,speed} from '../aero-turns.js';
 import {bar} from '../aero-layers.js';
 import {turnCard,toolsBar,turnLayout,selectTurns,turnGroups,groupFor,bindApproaches,drawTurns} from '../aero-approaches.js';
 import {placesFor} from '../aero-places.js';
 import {tilePlan,detailPlan,satellite} from '../aero-satellite.js';
 import {camera} from '../aero-aircraft.js';
-const turns=makeTurns(),approaches=turns.filter(t=>!t.toCenter),returns=turns.filter(t=>t.toCenter),view=projection(fieldCenter);
+const turns=makeTurns(),approaches=turns,view=projection(fieldCenter);
 const zones=JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))).zones;
 const near=(x,y,eps=.00001)=>assert.ok(Math.abs(x-y)<eps,`${x} != ${y}`);
 const inverse=(x,y)=>WGS84.Inverse(...x,...y);
@@ -42,36 +42,6 @@ test('Путь каждого разворота заканчивается ка
   for(const pt of final.slice(1))sameBearing(inverse(turn.foot,pt).azi1,tangent);
  }
 });
-test('Т5 и Т6 на оси ВПП в 12 км от центра, правая дуга и касательная до центра',()=>{
- assert.equal(bank,30);assert.equal(returns.length,2);near(bankRadius,1669.440860702);
- for(const [i,t] of returns.entries()){
-  const {start,turn,heading,target,sign,final}=t;
-  assert.equal(t.id,i+5);assert.equal(t.bank,30);assert.equal(sign,1);
-  near(inverse(fieldCenter,start).s12,12000);sameBearing(inverse(fieldCenter,start).azi1,t.az);
-  near(t.az,[90.80259407,270.75747072][i],.000001);
-  // Both landing points must lie on the same ray behind the start.
-  const ends=landings.map(t=>inverse(start,t.point));
-  sameBearing(ends[0].azi1,ends[1].azi1);
-  sameBearing(heading,ends[0].azi1+180);
-  const length=inverse(landings[0].point,landings[1].point).s12;
-  near(ends[i].s12-ends[1-i].s12,length);
-  near(ends[1-i].s12*Math.sin((ends[0].azi1-ends[1].azi1)*Math.PI/180),0,.0001);
-  const tangent=norm(inverse(start,turn.centre).azi1-90);
-  sameBearing(tangent,heading);
-  assert(turn.sweep>180&&turn.sweep<210);
-  near(turn.radius,bankRadius);assert.deepEqual(turn.path[0],start);
-  let angle=inverse(turn.centre,start).azi1;
-  for(const p of turn.path.slice(1)){
-   const g=inverse(turn.centre,p);near(g.s12,bankRadius,.0001);
-   const delta=norm(g.azi1-angle);
-   assert(delta>0&&delta<=1.00001);angle=g.azi1;
-  }
-  assert.deepEqual(turn.path.at(-1),turn.foot);
-  assert.deepEqual(final[0],turn.foot);assert.deepEqual(final.at(-1),fieldCenter);
-  sameBearing(target,inverse(turn.centre,turn.foot).azi2+90);
-  for(const p of final.slice(1))sameBearing(inverse(turn.foot,p).azi1,target);
- }
-});
 test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, радиусы соответствуют новым порогам',()=>{
  assert.deepEqual(approaches.map(t=>Math.round(t.turn.radius)),[2748,2741,2801,3018]);
  const {paths,links}=overlay(view);
@@ -87,18 +57,18 @@ test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, р
  assert(!/data-compare|20°|Сравнение с креном/.test(html));
  assert(!paths.some(t=>'comparison' in t||'reference' in t));
  for(const t of turns)assert.equal(html.split('<b>Т'+t.id+'</b>').length,2);
- assert(html.includes('Крен 30°'));
+ assert(!/Т5|Т6|Разворот на маяк/.test(html));
 });
-test('Над картой только три кнопки схем, в карточках сохранены параметры без кнопок точек',()=>{
+test('Над картой только две кнопки схем, в карточках сохранены параметры без кнопок точек',()=>{
  const ui=bar+toolsBar;
  assert(!/data-layer="(sat|grid)"|data-overlay="(turns|show)"/.test(ui));
  for(const k of ['labels','line','field'])assert(ui.includes('data-layer="'+k+'"'));
  for(const k of ['towns','ring'])assert(ui.includes('data-overlay="'+k+'"'));
  assert(!/data-turn=|Все 6/.test(ui+turnCard(turns)));
  assert(!turnCard(turns).includes('<button'));
- assert.equal(toolsBar.match(/<button /g).length,3);
+ assert.equal(toolsBar.match(/<button /g).length,2);
  assert.deepEqual(turnGroups.map(g=>[g.name,...g.ids]),[
-  ['Двумя на 180',3,4],['Система',1,2],['Разворот на маяк',5,6]
+  ['Двумя на 180',3,4],['Система',1,2]
  ]);
  for(const g of turnGroups){
   assert(toolsBar.includes('aria-label="'+g.name+'"'));
@@ -112,8 +82,7 @@ test('В каждой схеме только своя пара, её дуги, 
  const cases=[
   [groupFor(3),[3,4],[[3,4]],[]],
   [groupFor(1),[1,2],[[2,0],[1,0]],[]],
-  [groupFor(5),[5,6],[],[5,6]],
-  [null,[1,2,3,4,5,6],[[3,4],[2,0],[1,0]],[5,6]]
+  [null,[1,2,3,4],[[3,4],[2,0],[1,0]],[]]
  ];
  for(const [group,ids,edges,returns] of cases){
   const selected=selectTurns(routes,group);
@@ -146,30 +115,10 @@ test('Выбор другой схемы, возврат от точки к па
   assert.deepEqual(buttons.map(x=>x['aria-pressed']),buttons.map((_,j)=>String(i===j)));
   assert.deepEqual(cards.map(x=>x.hidden),cards.map((_,j)=>i!==j));
  }
- update(groupFor(5),5);assert.equal(info.hidden,false);
- buttons[2].onclick();assert(info.hidden);assert(!cards[2].hidden&&cards[0].hidden);
- buttons[2].onclick();assert(cards.every(x=>!x.hidden));
+ update(groupFor(1),1);assert.equal(info.hidden,false);
+ buttons[1].onclick();assert(info.hidden);assert(!cards[1].hidden&&cards[0].hidden);
+ buttons[1].onclick();assert(cards.every(x=>!x.hidden));
  assert(buttons.every(x=>x['aria-pressed']==='false'));
-});
-test('Т5 и Т6 не пересекают подписи приводов при разной ширине карты',()=>{
- const {paths,links}=overlay(view);
- const rows=makeField().map(r=>({...r,xy:view.toMap(r.point),axis:r.path.map(view.toMap),
-  marks:r.beacons.map(m=>({...m,xy:view.toMap(m.coord)}))}));
- for(const id of [5,6])for(const w of [347,465,860]){
-  const h=488,t=paths[id-1],all=t.curve.concat(t.finalLine);
-  const bounds=[0,1].map(i=>[Math.min(...all.map(p=>p[i])),Math.max(...all.map(p=>p[i]))]);
-  const center=bounds.map(([a,b])=>(a+b)/2),scale=(w-62)/(bounds[0][1]-bounds[0][0]);
-  const {screen}=camera(w,h,center,scale);
-  const layout=turnLayout(selectTurns({paths,links},groupFor(id),id),screen,scale,w,h);
-  const labels=[];
-  drawField({},rows,screen,scale,w,h,(...a)=>labels.push(a),()=>{},()=>{},-1,[],layout.keepClear);
-  for(const mark of ['БПРС','ДПРС']){
-   const label=labels.find(([name])=>name===mark);
-   assert(label,mark+' на Т'+id+' при ширине '+w);
-   const [x,y]=label[1];
-   for(const [u,v] of layout.visible.find(t=>t.id===id).leg)assert(Math.abs(u-x)>20||Math.abs(v-y)>8);
-  }
- }
 });
 test('Окружность 15 км и покрытие всех дуг детальной офлайн-полосой',()=>{
  const ring=ring15();assert.equal(ring.length,360);

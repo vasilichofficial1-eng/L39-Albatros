@@ -20,9 +20,15 @@ export const positionUI=`<div class="an-pos">
  ${journalUI}
 </div>`;
 export const deviceUI='<div class="an-signal" hidden></div>';
-export const followUI=`<div class="an-follow" hidden>
- <button type="button" data-nav="locate" aria-pressed="false">Самолёт в центре</button>
- <button type="button" data-nav="turn" aria-pressed="false">Путь вверх</button>
+export const followUI=`<div class="an-map-actions">
+ <button type="button" class="an-expand" data-nav="expand" aria-label="На весь экран" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+   <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><path d="M9 3v6H3m12-6v6h6m0 6h-6v6m-6 0v-6H3"/>
+  </svg>
+ </button>
+ <button type="button" data-nav="locate" aria-label="Самолёт в центр, путь вверх" aria-pressed="false">
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10.6 4Q11 1 12 1t1.4 3l.4 5 8.2 5v2.2l-8-2.6-.4 5.2 2.8 2.1V23L12 21.7 7.6 23v-2.1l2.8-2.1-.4-5.2-8 2.6V14l8.2-5Z"/></svg>
+ </button>
  </div>`;
 
 // The optional visual example is local, explicitly labelled and mutually
@@ -34,8 +40,8 @@ export function example(seconds){
 export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  const el=s=>root.querySelector(s),status=el('.an-status'),out=el('.an-values');
  const nav=k=>el('[data-nav="'+k+'"]');
- const toggle=nav('pos'),loc=nav('locate'),turn=nav('turn'),demo=nav('demo');
- const modeText=el('.an-orientation'),controls=el('.an-follow'),flag=el('.an-demo-flag');
+ const toggle=nav('pos'),loc=nav('locate'),demo=nav('demo');
+ const modeText=el('.an-orientation'),flag=el('.an-demo-flag');
  const auto=nav('auto'),awake=nav('awake'),wakeNote=el('.an-awake'),badge=el('.an-signal');
  let watch=null,timer,version=0,last=null,track=[],active='',follow=false,trackUp=true;
  let lastTime=0,retryAt=0,suspended=false,wake=null,wakeVersion=0,restoreFollow=false,log;
@@ -53,17 +59,17 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  const showMap=()=>{if(board.getBoundingClientRect().top<0)board.scrollIntoView({block:'start'})};
  map.onMode(m=>{
   follow=m.follow;trackUp=m.trackUp;
-  press(loc,follow);press(turn,follow&&trackUp);
-  const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':'Север вверх · км';
+  press(loc,follow);
+  const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':m.frozen?'Обзор · поворот сохранён':'Север вверх · км';
   if(modeText.textContent!==title)modeText.textContent=title;
  });
  function updateBadge(){
   const f=log?.flight;
   const accuracy=last?'±'+Math.ceil(last.coords.accuracy)+' м':status.textContent;
-  badge.hidden=active!=='device'&&!log?.reviewing;
+  badge.hidden=!active&&!log?.reviewing;
   badge.setAttribute('data-state',log?.reviewing?'archive':!last?'waiting':f?'recording':'ok');
-  badge.textContent=log?.reviewing?'АРХИВ · трек':(f?(last?'● Запись ':'● Пауза ')+duration(f.count?f.end-f.start:0)+' · ':'')+accuracy;
-  controls.hidden=!active||!!log?.reviewing;
+  badge.textContent=active==='demo'?'ДЕМО':log?.reviewing?'АРХИВ · трек':(f?(last?'● Запись ':'● Пауза ')+duration(f.count?f.end-f.start:0)+' · ':'')+accuracy;
+  loc.hidden=!!log?.reviewing;
   out.hidden=!!log?.reviewing;
  }
  function reset(msg,clear=false){
@@ -106,14 +112,14 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
   clearWatch();releaseScreen();log?.finish();
   toggle.textContent='Включить позицию';press(toggle,false);
   demo.textContent='Демо';press(demo,false);demo.hidden=false;
-  controls.hidden=true;flag.hidden=true;map.lock(false,true);
+  flag.hidden=true;map.lock(false,true);
   reset(msg,true);
   log?.paint();
   if(wasDemo&&!signal.aborted)overview();
  }
  function attach(which){
   if(active)stop();
-  active=which;controls.hidden=false;flag.hidden=which!=='demo';
+  active=which;flag.hidden=which!=='demo';
   demo.hidden=which==='device';
   map.lock(true,true);showMap();log?.paint();
  }
@@ -224,8 +230,10 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  };
  awake.onchange=()=>{save('awake',awake.checked);keepScreen()};
  demo.onclick=()=>active==='demo'?stop():preview();
- loc.onclick=()=>map.lock(!follow,trackUp);
- turn.onclick=()=>map.lock(true,!follow||!trackUp);
+ loc.onclick=()=>{
+  if(!active)start(false);
+  else map.lock(true,true);
+ };
  function pause(){
   if(active==='demo')return stop();
   if(active!=='device'||suspended)return;

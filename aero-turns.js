@@ -8,13 +8,10 @@ export const starts=[
  {id:1,az:285,km:22,heading:285,sign:-1,side:0},
  {id:2,az:105,km:22,heading:105,sign:-1,side:1},
  {id:3,az:290,km:17,heading:270,sign:-1,side:0},
- {id:4,az:70,km:17,heading:90,sign:1,side:1},
- {id:5,outward:1,km:12,sign:1,toCenter:true},
- {id:6,outward:-1,km:12,sign:1,toCenter:true}
+ {id:4,az:70,km:17,heading:90,sign:1,side:1}
 ];
-export const speed=350,bank=30;
+export const speed=350;
 const radians=Math.PI/180;
-export const bankRadius=(speed/3.6)**2/(9.80665*Math.tan(bank*radians));
 const west=landings[0].point;
 const axis=WGS84.Inverse(...west,...landings[1].point);
 const along=m=>WGS84.Direct(...west,axis.azi1,m);
@@ -72,47 +69,8 @@ function approach(entry){
  return {...entry,start,target,turn,final:segment(turn.foot,landings[side].point)};
 }
 
-// Intersect the WGS 84 runway geodesic with the circle about the field
-// centre. Range is measured from the zone origin, never from a landing point.
-function axisStart({km,outward}){
- const radius=km*1000;
- const origin=outward===1?axis.s12:0;
- const at=d=>along(origin+outward*d);
- const distance=p=>WGS84.Inverse(...fieldCenter,p.lat2,p.lon2).s12;
- let lo=0,hi=2*radius;
- if(distance(at(lo))>=radius||distance(at(hi))<=radius)throw Error('Не найдено пересечение с осью ВПП');
- for(let i=0;i<42;i++){
-  const m=(lo+hi)/2;
-  if(distance(at(m))<radius)lo=m;else hi=m;
- }
- const p=at((lo+hi)/2),start=[p.lat2,p.lon2];
- const az=norm(WGS84.Inverse(...fieldCenter,...start).azi1);
- const heading=norm(p.azi2+(outward<0?180:0));
- return {start,az,heading};
-}
-function returnToCenter(entry){
- const {sign}=entry;
- const {start,az,heading}=axisStart(entry);
- const radius=bankRadius,centre=direct(start,heading+sign*90,radius);
- const toward=WGS84.Inverse(...centre,...fieldCenter);
- if(toward.s12<=radius)throw Error('Нет внешней касательной к центру');
- // At the exit the radius is perpendicular to the geodesic to the field.
- // Choose the tangent in the direction of motion, never the opposite ray.
- let lo=0,hi=90;
- for(let i=0;i<42;i++){
-  const a=(lo+hi)/2;
-  const p=WGS84.Direct(...centre,toward.azi1-sign*a,radius);
-  const line=WGS84.Inverse(p.lat2,p.lon2,...fieldCenter);
-  if(Math.cos((line.azi1-p.azi2)*radians)>0)lo=a;else hi=a;
- }
- const foot=direct(centre,toward.azi1-sign*(lo+hi)/2,radius);
- const target=norm(WGS84.Inverse(...foot,...fieldCenter).azi1);
- const turn=arc(start,sign,{centre,foot,radius});
- return {...entry,az,heading,start,bank,target,turn,final:segment(foot,fieldCenter)};
-}
-
 export function makeTurns(){
- return starts.map(t=>t.toCenter?returnToCenter(t):approach(t));
+ return starts.map(approach);
 }
 export function ring15(){
  return Array.from({length:360},(_,a)=>direct(fieldCenter,a,15000));
