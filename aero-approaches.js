@@ -65,13 +65,11 @@ export function bindApproaches(root,map,open){
   const group=turnGroups.find(g=>g.key===b.dataset.scheme);
   b.onclick=()=>open(isOn(b)&&info.hidden?null:group);
  }
- for(const key of ['towns','ring']){
-  const b=get(key);
-  b.onclick=()=>{
-   const on=!isOn(b);
-   state(b,on);map.overlay(key,on);
-  };
- }
+ const towns=get('towns');
+ towns.onclick=()=>{
+  const on=!isOn(towns);
+  state(towns,on);map.overlay('towns',on);
+ };
  return update;
 }
 
@@ -86,7 +84,7 @@ export function drawRing(ring,screen,scale,w,h,line,text,reserved){
  const pts=ring.map(screen);
  line(pts,'#092432c9',4,[],true);
  line(pts,'#68ffeb',1.8,[],true);
- if(scale<5)return;
+
  for(const n of [0,180,320,140,50,230]){
   const [x,y]=pts[n];
   if(x<35||x>w-35||y<19||y>h-19)continue;

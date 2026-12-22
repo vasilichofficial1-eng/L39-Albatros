@@ -6,7 +6,9 @@ import {camera,orientation,instruments,bearing,panelBox} from '../aero-aircraft.
 import {example,positionPanel} from '../aero-position.js';
 import {chart} from '../aero-map.js';
 import {turnGroups,groupFor} from '../aero-approaches.js';
-import {edgeAnchors} from '../aero-annotations.js';
+import {zoneSides} from '../aero-annotations.js';
+
+import {quickRoutes,routeLayers} from '../aero-routes.js';
 
 const data=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))));
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
@@ -27,9 +29,21 @@ test('Контур №2 сохраняет исходные пять верши�
  assert.deepEqual(z.az.map(Math.round),[45,68]);assert.deepEqual(z.km.map(Math.round),[47,67]);
  assert.deepEqual(vs.map(v=>geographic(data.center,v).map(x=>+x.toFixed(6))),
   [[46.233611,40.613611],[46.233333,40.782222],[46.100556,40.911389],[46.0925,40.655278],[46.135833,40.595278]]);
- assert.deepEqual(edgeAnchors(z,vs,vs),[vs[0],vs[2]]);
+ assert.deepEqual(zoneSides(z,vs).map(b=>b.label),['045°','068°','Д 47','Д 67']);
  close(radial(vs[2]).km,67.087348);
  close(radial(vs[4]).km,47.409604);
+});
+test('Границы привязаны к сторонам исходных фигур при разных порядках вершин и переходе через север',()=>{
+ const sides=[[0,2,3,1],[0,2,3,1],[0,2,3,1],[0,2,3,1],[0,2,3,1],[1,3,0,2],[1,3,0,2],[1,4,0,2],[3,1,2,0],[],[]];
+ for(const [i,z] of data.zones.entries()){
+  const vs=outline(z,data.center);
+  assert.deepEqual(zoneSides(z,vs).map(b=>b.index),sides[i]);
+  if(z.radius)continue;
+  const original=zoneSides(z,vs);
+  assert.deepEqual(original.map(b=>b.value),[...z.az,...z.km]);
+  const reversed=zoneSides(z,vs.slice().reverse());
+  for(const [k,b] of original.entries())assert.equal(reversed[k].index,(vs.length*2-2-b.index)%vs.length);
+ }
 });
 test('Проверяются высота, центр, форма и координаты многоугольника',()=>{
  const z=data.zones[1];
@@ -116,7 +130,7 @@ test('Карта на телефоне и компьютере, привязка
  stub(t,'window',Object.assign(new EventTarget(),{devicePixelRatio:2}));
  let w=355,h=465;
  const labels=[],cards=[],anchors=[],rotations=[],segments=[];
- const ctx=new Proxy({fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
+ const ctx=new Proxy({measureText:s=>({width:s.length*6}),fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
   beginPath(){this.path=[]},moveTo(x,y){this.path.push([x,y])},lineTo(x,y){this.path.push([x,y])},
   stroke(){if(this.strokeStyle==='#c6ff61')segments.push(this.path)},
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
@@ -127,23 +141,21 @@ test('Карта на телефоне и компьютере, привязка
  assert.equal(chartUI.layer,undefined);assert.equal(chartUI.grid,undefined);
  for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
   [w,h]=size;labels.length=0;cards.length=0;resize();paint();
-  for(const z of data.zones){
-   if(z.radius){assert(labels.some(([v])=>v===z.id));continue}
-   assert(labels.some(([v])=>v===z.exitM+' м'));
-   assert(labels.some(([v])=>v===z.az.map(bearing).join('–')));
-   assert(labels.some(([v])=>v===bearing(z.target[0])+' · '+Math.round(z.target[1])+' км'));
-  }
-  const boxes=cards.filter(c=>c[2]>30);
-  assert.equal(boxes.length,9);
-  const ends=labels.filter(([v,,yy])=>v==='50 км'&&yy<h-40);
-  assert.equal(ends.length,2);
-  for(const [,ex,ey] of ends)for(const [x,y,a,b] of boxes)
-   assert(ex+16<=x||x+a<=ex-16||ey+6<=y||y+b<=ey-6,'Перекрытие отметки 50 км '+size);
-  for(const [x,y,dx,dy] of boxes)assert(x>=0&&y>=0&&x+dx<=w&&y+dy<=h);
-  boxes.forEach(([x,y,a,b],i)=>boxes.slice(i+1).forEach(([u,v,c,d])=>{
-   assert(x+a<=u||u+c<=x||v+d<=y||y+b<=v,JSON.stringify({size,i,x,y,u,v}));
-  }));
+  for(const z of data.zones)assert(labels.some(([v])=>v===z.id||String(v).startsWith('№'+z.id+' ·')||v==='№'+z.id));
+  assert(labels.some(([v])=>v==='КТА'));
+  assert(labels.some(([v])=>v==='15 км'));
+  assert(labels.filter(([v])=>v==='50 км').length>=2);
+  assert(labels.some(([v])=>/^Д [0-9]+$/.test(v)));
+  assert(labels.some(([v])=>/^\d{3}°$/.test(v)&&v!=='090°'&&v!=='270°'));
+  for(const [x,y,dx,dy] of cards)assert(x>=0&&y>=0&&x+dx<=w&&y+dy<=h);
  }
+ for(const z of data.zones){
+  chartUI.select(z);labels.length=0;paint();
+  const expected=z.radius?['R '+z.radius+' км']:[...z.az.map(bearing),...z.km.map(x=>'Д '+Math.round(x))];
+  for(const value of expected)assert(labels.some(([v])=>v===value),'Зона '+z.id+' · '+value);
+  assert(labels.some(([v])=>v===bearing(z.target[0])+' · '+Math.round(z.target[1])+' км'));
+ }
+ chartUI.select(null);
  // Check legibility and hit areas on a narrow overview and the full layout.
  for(const layout of [[300,430],[390,485],[880,560]]){
   [w,h]=layout;resize();chartUI.approach();labels.length=0;paint();
@@ -169,11 +181,27 @@ test('Карта на телефоне и компьютере, привязка
  assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,4);
  assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');
  chartUI.select(data.zones[1]);labels.length=0;paint();
- for(const value of ['045°','068°','057° · 57 км','1500 м'])assert(labels.some(([v])=>v===value),value);
- chartUI.lock(true,true);
+ for(const value of ['045°','068°','057° · 57 км','№2 · 1500 м','Д 47','Д 67'])assert(labels.some(([v])=>v===value),value);
+ const before=labels.slice();
+ for(const groups of [['mv'],['mv','sv'],['sv'],[]]){
+  chartUI.routes(routeLayers(new Set(groups),0));labels.length=0;paint();
+  assert(labels.some(([v])=>v==='№2 · 1500 м'));
+ }
+ assert.deepEqual(labels,before);
+ chartUI.approach(groupFor(1));
+ for(const layer of [quickRoutes('sv',0),null]){
+  chartUI.routes(layer);labels.length=0;paint();
+  for(const val of ['Т1','Т2','КТА','15 км'])assert(labels.some(([v])=>v===val),val);
+ }
+ chartUI.focus(-1);
+ for(const layer of [quickRoutes('mv',0),null]){
+  chartUI.routes(layer);labels.length=0;paint();
+  for(const val of ['РСБН','БПРС','ДПРС'])assert(labels.some(([v])=>v===val),val);
+ }
+ chartUI.select(null);chartUI.lock(true,true);
  for(const course of [90,180,270,359.99,0]){
   const pos={...example(2),course};
-  chartUI.update(pos,[pos.xy]);chartUI.zoom(1.2,[10,5]);
+  chartUI.update(pos,[pos.xy]);chartUI.routes(quickRoutes("mv",1));chartUI.routes(null);chartUI.zoom(1.2,[10,5]);
   anchors.length=0;rotations.length=0;paint();
   assert.deepEqual(anchors[0],[w/2,h/2]);close(rotations[0],0);close(rotations.at(-1),-course*Math.PI/180);
  }

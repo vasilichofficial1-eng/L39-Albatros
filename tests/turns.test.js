@@ -62,8 +62,9 @@ test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, р
 test('Над картой только две кнопки схем, в карточках сохранены параметры без кнопок точек',()=>{
  const ui=bar+toolsBar;
  assert(!/data-layer="(sat|grid)"|data-overlay="(turns|show)"/.test(ui));
- for(const k of ['labels','line','field'])assert(ui.includes('data-layer="'+k+'"'));
- for(const k of ['towns','ring'])assert(ui.includes('data-overlay="'+k+'"'));
+ assert(!/data-layer=|data-overlay="ring"/.test(ui));
+ assert(ui.includes('data-overlay="towns"'));
+ assert(!/dt-open|data-layer=/.test(readFileSync(new URL('../aero.js',import.meta.url),'utf8')));
  assert(!/data-turn=|Все 6/.test(ui+turnCard(turns)));
  assert(!turnCard(turns).includes('<button'));
  assert.equal(toolsBar.match(/<button /g).length,2);

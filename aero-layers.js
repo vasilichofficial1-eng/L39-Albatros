@@ -2,14 +2,8 @@ import {googleLink} from './aero-field.js';
 import {credit} from './aero-satellite.js';
 
 export const bar=`<div class="an-layers">
- <div class="an-options" data-layers>
-  <button type="button" data-layer="labels" aria-pressed="true">Подписи</button>
-  <button type="button" data-layer="line" aria-pressed="true">Ось</button>
-  <button type="button" data-layer="field">Аэродром</button>
-  <button type="button" data-overlay="ring" aria-pressed="true">15 км</button>
-  <button type="button" data-overlay="towns" aria-pressed="true">Нас. пункты</button>
- </div>
  <div class="an-terrain" role="group" aria-label="Наземные ориентиры">
+  <button type="button" data-overlay="towns" aria-pressed="true">Нас. пункты</button>
   <button type="button" data-terrain="road" aria-pressed="true"><i></i>Трассы</button>
   <button type="button" data-terrain="rail" aria-pressed="true" aria-label="Железные дороги"><i></i>Ж/д</button>
   <button type="button" data-terrain="river" aria-pressed="true"><i></i>Реки</button>
@@ -47,15 +41,13 @@ export function fieldCard(rows){
 }
 
 export function bindLayers(root,map,focus,report,signal){
- const el=s=>root.querySelector(s),button=k=>el('[data-layer="'+k+'"]');
+ const el=s=>root.querySelector(s);
  const toggle=(b,on)=>b.setAttribute('aria-pressed',String(on));
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
  const note=el('.an-sat-state'),terrain=el('.an-ground-state'),google=el('[data-map-link]');
  const site=map.field.length>0;
  let status=null,inView=false;
  if(!site){
-  for(const key of ['line','field'])button(key).hidden=true;
-  for(const b of root.querySelectorAll('[data-overlay]'))b.hidden=true;
   el('.an-sources').hidden=true;el('.an-terrain').hidden=true;
  }
  function update(){
@@ -80,14 +72,6 @@ export function bindLayers(root,map,focus,report,signal){
  for(const b of root.querySelectorAll('[data-terrain]'))b.onclick=()=>{
   const on=!isOn(b);toggle(b,on);map.overlay(b.dataset.terrain,on);
  };
- button('labels').onclick=()=>{
-  const on=!isOn(button('labels'));toggle(button('labels'),on);map.labels(on);
-  el('.an-key').hidden=!on;
- };
- button('line').onclick=()=>{
-  const on=!isOn(button('line'));toggle(button('line'),on);map.axis(on);
- };
- button('field').onclick=()=>focus(-1);
  for(const b of root.querySelectorAll('[data-side]'))b.onclick=()=>focus(+b.dataset.side);
  return {
   status(value){status=value;report(value);update()},
@@ -98,8 +82,6 @@ export function bindLayers(root,map,focus,report,signal){
    if(inView!==visible){inView=visible;update()}
   },
   side(i){
-   if(i!=null)toggle(button('line'),true);
-   toggle(button('field'),i===-1);
    for(const b of root.querySelectorAll('[data-side]'))toggle(b,+b.dataset.side===i);
   },
   retry:map.retry,
