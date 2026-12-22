@@ -1,7 +1,8 @@
 {
-  "revision": "r33",
+  "revision": "r34",
   "files": [
     "aero-aircraft.js",
+    "aero-alternates.js",
     "aero-annotations.js",
     "aero-approaches.js",
     "aero-boundaries.js",

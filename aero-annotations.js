@@ -47,8 +47,8 @@ function routeObstacles(model,screen,w,h){
  return result;
 }
 
-export function annotate(ctx,shapes,screen,w,h,highlight,blocked,circle,text,model){
- const paths=routeObstacles(model,screen,w,h);
+export function annotate(ctx,shapes,screen,w,h,highlight,blocked,circle,text,model,courses=[]){
+ const paths=routeObstacles(model,screen,w,h).concat(courses.map(c=>c.rect));
  const clear=rect=>!paths.some(r=>overlap(rect,r));
  const marks=[],taken=blocked.concat([[0,0,50,54],[0,h-40,117,40],[w-60,h-110,60,110]]);
  const items=shapes.map(s=>{

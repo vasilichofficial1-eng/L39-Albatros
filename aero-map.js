@@ -1,11 +1,12 @@
-import {prepareRoutes,drawRoutes,fromBeacon,routeLayers} from './aero-routes.js';
+import {alternates} from './aero-alternates.js';
+import {prepareRoutes,drawRoutes,courseLabels,fromBeacon,routeLayers} from './aero-routes.js';
 import {outline,inOutline,polar,radial,geographic,project} from './aero-geo.js';
 import {makeField,projection,drawField,sameField,googleLink} from './aero-field.js';
 import {satellite} from './aero-satellite.js';
 import {townBoundaries} from './aero-boundaries.js';
 import {landmarks} from './aero-landmarks.js';
 import {overlay} from './aero-turns.js';
-import {drawRing,drawTurns,turnLayout,selectTurns,groupFor} from './aero-approaches.js';
+import {drawRing,drawTurns,turnLayout,selectTurns} from './aero-approaches.js';
 import {placesFor,drawPlaces} from './aero-places.js';
 
 import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
@@ -28,7 +29,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const routes=site?overlay(view):{paths:[],ring:[],links:[]};
  const {paths:turns,ring}=routes;
  const overlays={towns:true,road:true,rail:true,river:true};
- let shown=routes,turnHits=[],town=null,freeView=true;
+ let shown=selectTurns(routes),turnHits=[],town=null,freeView=true;
  const shapes=p.zones.map(z=>{
   const vs=outline(z,p.center),polygon=vs.map(view.fromRadial),edges=[];
   for(let j=0;j<vs.length;j++){
@@ -37,7 +38,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   return {z,polygon,edges,sides:zoneSides(z,vs),mid:z.target?view.fromRadial(polar(...z.target)):pointOf(polygon),places:(z.places||[]).map(t=>({...t,xy:view.toMap(t.coord)}))};
  });
- const extent=site?routeLayers(new Set(['sv','mv']),0).bounds.map(view.toMap):[];
+ const extent=site?routeLayers(new Set(['sv','11'])).bounds.map(view.toMap):[];
  const bounds=[...extent,...shapes.flatMap(s=>s.polygon),...rows.map(r=>r.axis.at(-1)),origin];
  const [xx,yy]=[0,1].map(k=>bounds.map(pt=>pt[k]));
  const low=[Math.min(...xx),Math.min(...yy)],high=[Math.max(...xx),Math.max(...yy)];
@@ -55,6 +56,8 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  let drag=null,raf=0,marks=[],active=-1;
  let trackUp=true,notifyMode=()=>{},flightRect=null;
  const rings=new Map(),rays=new Map();
+ const airports=site?alternates.map(a=>({a,xy:view.toMap(a.kta.coord)})):[];
+ let openAirport=null,airportHits=[],selectedAirport=null;
  const spots=placesFor(view,shapes,site);
  const up=()=>frozen||orientation(fix,follow,trackUp);
  const world=point=>camera(w,h,center,scale,up()).world(point);
@@ -69,8 +72,11 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const terrain=site?landmarks(view,render,data=>{features=data;updateCoverage()},signal):null;
  function fit(mode){
   selectedTick=null;fitMode=mode;follow=false;frozen=0;center=home;scale=base;freeView=true;
-  if(mode!=='turns')shown=routes;
   if(mode!=='town')town=null;
+  if(mode!=='alternate')selectedAirport=null;
+  if(selectedAirport){
+   center=selectedAirport.xy;scale=Math.max(base,Math.min(w,h)/12);
+  }
   notifyMode({follow,trackUp,rotating:false});
   if(mode==='district'&&district){
    const pts=district.bounds.map(view.toMap);
@@ -92,10 +98,10 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(mode==='town'&&town){
    center=town.xy;scale=Math.min(120,Math.max(40,w/8));
   }
-  if(mode==='turns'&&turns.length){
-   const {focus,paths,links,group}=shown;
+  if(mode==='turns'&&shown.paths.length){
+   const {focus,paths,links}=shown;
    const extent=t=>t.curve;
-   const pts=focus?extent(focus):paths.flatMap(extent).concat(group?links.flatMap(l=>l.points):ring);
+   const pts=focus?extent(focus):paths.flatMap(extent).concat(links.flatMap(l=>l.points));
    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
    const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)];
    center=mid(lo,hi);
@@ -208,9 +214,9 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    if(!s.z.radius&&focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  const plan=site&&fitMode!=='field'?turnLayout(shown,screen,scale,w,h):null;
+  const plan=site&&shown.paths.length?turnLayout(shown,screen,scale,w,h):null;
   const full=!rows.length||scale>95;
-  const toCenter=shown.group&&(shown.links.some(l=>l.to===0));
+  const toCenter=shown.links.some(l=>l.to===0);
   if(toCenter)reserved.push([x-23,y+17,46,16]);
   if(rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
   turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
@@ -247,12 +253,28 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    text('РСБН',[u-12,v-22],'#ffcf83',11);
    reserved.push([u-35,v-32,46,19]);
   }
-  const labels=annotate(ctx,shapes,screen,w,h,highlight,reserved,circle,text,courseMap);
+  airportHits=[];
+  if(openAirport)for(const {a,xy} of airports){
+   const pt=screen(xy),[u,v]=pt;
+   if(u<0||u>w||v<0||v>h)continue;
+   const color=a===selectedAirport?.a?'#ffcd79':'#d4f1ff';
+   circle(pt,8,color,'#081725',2);
+   line([[u-4,v],[u+4,v]],color,2);
+   line([[u,v-4],[u,v+4]],color,2);
+   const width=Math.ceil(a.name.length*8.5+14),cx=Math.max(width/2,Math.min(w-width/2,u));
+   const cy=v<32?v+22:v-22,rect=[cx-width/2,cy-10,width,20];
+   const draw=!airportHits.some(t=>t.rect&&Math.abs(t.rect[1]-rect[1])<21&&Math.abs(t.pos[0]-u)<width);
+   if(draw){text(a.name,[cx,cy],color,13,750);reserved.push(rect)}
+   reserved.push([u-12,v-12,24,24]);
+   airportHits.push({a,pos:pt,rect:draw?rect:null});
+  }
+  const courses=courseMap?courseLabels(courseMap,screen,w,h,reserved):[];
+  const labels=annotate(ctx,shapes,screen,w,h,highlight,reserved,circle,text,courseMap,courses);
   marks=labels.marks;
   let blocked=labels.taken;
   tickHits=[];
   if(courseMap){
-   const layer=drawRoutes(ctx,courseMap,screen,w,h,scale,true,flightRect,visibleFix?aircraft:null,blocked,selectedTick);
+   const layer=drawRoutes(ctx,courseMap,screen,w,h,scale,true,flightRect,visibleFix?aircraft:null,blocked,selectedTick,courses);
    tickHits=layer.marks;blocked=layer.taken;
   }
   if(district)drawDistrict(ctx,district,ll=>screen(view.toMap(ll)),w,h,true);
@@ -317,6 +339,10 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const tap=xy(e);
   const over=r=>r&&tap[0]>=r[0]&&tap[0]<=r[0]+r[2]&&tap[1]>=r[1]&&tap[1]<=r[1]+r[3];
   if(drag&&d2(drag,tap)<5&&!over(flightRect)){
+   const airport=airportHits.filter(t=>d2(tap,t.pos)<15).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0]||airportHits.find(t=>over(t.rect));
+   if(airport){
+    pointers.delete(e.pointerId);drag=null;openAirport(airport.a);return;
+   }
    const tick=tickHits.find(m=>over(m.rect))||tickHits.filter(m=>d2(tap,m.hit)<11).sort((a,b)=>d2(tap,a.hit)-d2(tap,b.hit))[0];
    if(tick){
     selectedTick=selectedTick===tick.tick?null:tick.tick;
@@ -327,7 +353,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const at=world(tap);
    const z=hit||shapes.find(s=>s.z!==highlight&&inOutline(at,s.edges))?.z;
    const start=turnHits.filter(t=>d2(tap,t.pos)<11).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0];
-   if(!follow&&start)openTurn(groupFor(start.id),start.id);
+   if(!follow&&start)openTurn(shown.groups,start.id);
    else if(z&&!follow&&!district)choose(z);
    else if(Math.hypot(...at)<=2000){
     pin=at;pinFromBeacon=!!courseMap;const ll=view.toLL(at);measure(pinFromBeacon?fromBeacon(ll):radial(view.toRadial(at)),ll,pinFromBeacon);render();
@@ -339,8 +365,18 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  return {
   turns,spots,
   overlay(key,on){overlays[key]=on;render()},
-  approach(group,id){
-   shown=selectTurns(routes,group,id);active=-1;highlight=null;pin=null;fit('turns');
+  approach(groups,id){
+   shown=selectTurns(routes,groups,id);turnHits=[];
+   if(!shown.paths.length||follow||archive){
+    if(fitMode==='turns')fitMode='';
+    render();return;
+   }
+   active=-1;highlight=null;pin=null;fit('turns');return true;
+  },
+  onAlternate(fn){openAirport=fn;render()},
+  alternate(a){
+   selectedAirport=airports.find(item=>item.a===a);
+   if(selectedAirport){highlight=null;pin=null;active=-1;fit('alternate')}
   },
   place(item){town=item;overlays.towns=true;active=-1;highlight=null;pin=null;fit('town')},
   field:rows,start(){towns?.load();terrain?.load();bg?.start()},retry(){towns?.load();terrain?.load();bg?.retry()},

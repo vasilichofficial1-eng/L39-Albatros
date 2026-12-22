@@ -1,4 +1,5 @@
-import {routeLayers,routeBar} from './aero-routes.js';
+import {bindAlternates} from './aero-alternates.js';
+import {bindRoutes,routeBar} from './aero-routes.js';
 import {validate,geographic,norm,polar,limits} from './aero-geo.js';
 import {chart} from './aero-map.js';
 import {toolsBar,turnCard,bindApproaches} from './aero-approaches.js';
@@ -155,10 +156,10 @@ export function mountAero(main,esc){
     </section>
     <details class="an-help"><summary>Как читать схему</summary>
      <p>Для зон А и Д отсчитываются от КТА. На боковых границах указаны крайние истинные азимуты, на ближней и дальней — дальности в километрах. У многоугольников №1–9 это границы по вершинам, значения вдоль стороны могут меняться. Для круглых зон №10 и 11 указан радиус. В центре — номер, высота выхода и А / Д центра, если заданы. При увеличении видны подробные подписи. Нажмите на зону для приближения.</p>
-     <p>МРШ СВ добавляет маршруты №21 и 23, МРШ МВ — №11 и 12. Пары включаются независимо. Повторное нажатие снимает только выбранную пару. Кнопка 090°/270° меняет вариант таблицы.</p>
-     <p>Засечки идут через каждые 5 км пути от ИПМ каждого маршрута. Отсчёт продолжается через ППМ. На засечках и у пунктов А — истинный азимут от РСБН, Д — дальность от РСБН по поверхности WGS 84 в километрах. У засечек знак ≈ означает округление азимута до ближайших 2° и дальности до ближайших 5 км. При увеличении видны дополнительные подписи. Нажмите на засечку, чтобы увидеть пройденный путь и расчётные А и Д до десятых. МПУ взят из таблицы без учёта ветра. Прочерк означает отсутствие данных.</p>
+     <p>«МРШ СВ» показывает №21 и 23 с общим первым участком. «МРШ 11» и «МРШ 12» задают противоположные направления одной трассы. Цель «Аэродром» показана отдельно на №12. Повторное нажатие выключает выбранный слой.</p>
+     <p>Засечки идут через каждые 5 км пути от ИПМ каждого маршрута. Отсчёт продолжается через ППМ. На засечках и у пунктов А — истинный азимут от РСБН, Д — дальность от РСБН по поверхности WGS 84 в километрах. У засечек знак ≈ означает округление азимута до ближайших 2° и дальности до ближайших 5 км. При увеличении видны дополнительные подписи. Нажмите на засечку, чтобы увидеть пройденный путь и расчётные А и Д до десятых. ИПУ указан в начале участка в целых градусах от истинного севера. Угол вычислен по координатам WGS 84. Для первого участка №21 и 23 задана учебная подпись 37° при расчётном значении 37,8°.</p>
      <p>Трассы выделены оранжевым, железные дороги чёрно-белым, реки синим. Кнопки над картой переключают каждый слой отдельно. При увеличении видны второстепенные дороги, ручьи и боковые пути. Данные OpenStreetMap могут быть неполными. Слои района сохраняются вместе с базовыми снимками и не зависят от положения устройства.</p>
-     <p>Нажмите название схемы над картой, чтобы увидеть пару точек и их дуги. Повторное нажатие покажет обе схемы. Нажмите точку на карте для увеличения, затем название схемы для возврата к паре.</p>
+     <p>«Система» показывает Т1 и Т2, «2×180» — Т3 и Т4. Каждая схема включается и выключается отдельно. При выключенных кнопках точки, дуги и соединительные линии скрыты.</p>
      <p>Нажмите по свободному месту для замера. Двигайте карту пальцем и меняйте масштаб двумя пальцами. «Обзор» возвращает все зоны.</p>
      <p>Только для наземной проверки. Схема не содержит проверенных границ воздушного пространства, препятствий или высотных ограничений. Источник данных — ${bundled?'основная схема приложения':'выбранный локальный файл'}.</p>
      <p>«Включить позицию» закрепляет самолёт в центре. Карта поворачивается по направлению движения. Перетащите карту для свободного обзора. Значок самолёта внизу справа вернёт слежение и развернёт карту по пути. Кнопка над ним открывает карту на весь экран. «Демо» показывает вымышленные данные без обращения к геопозиции.</p>
@@ -173,22 +174,15 @@ export function mountAero(main,esc){
    status=>layers?.status(status),(url,on,info)=>layers?.move(url,on,info),openTurn);
   const site=!!map.field.length;
   const stage=el('.an-stage'),expand=el('[data-nav="expand"]');
-  const quick=[...stage.querySelectorAll('[data-pair]')],variant=el('[data-variant]');
-  const pairs=new Set();
-  let side=0;
   if(isDefault){
-   function redrawRoutes(){
-    for(const b of quick)b.setAttribute('aria-pressed',String(pairs.has(b.dataset.pair)));
-    variant.textContent=side?'270°':'090°';
-    variant.setAttribute('aria-label','Вариант таблицы '+variant.textContent+'. Сменить направление');
-    map.routes(routeLayers(pairs,side));
-   }
-   for(const b of quick)b.onclick=()=>{
-    const key=b.dataset.pair;
-    if(pairs.has(key))pairs.delete(key);else pairs.add(key);
-    redrawRoutes();
-   };
-   variant.onclick=()=>{side=1-side;redrawRoutes()};
+   bindRoutes(stage,map);
+   const show=bindAlternates(stage,a=>{
+    select(null);map.alternate(a);
+    el('.an-title').textContent=a.name;
+    out.innerHTML='<b>'+a.name+' · КТА</b><small>'+a.kta.label+'</small>';
+    if(!stage.classList.contains('an-wide'))toBoard();
+   },sub.signal);
+   map.onAlternate(show);
   }
   function wide(on){
    stage.classList.toggle('an-wide',on);
@@ -207,9 +201,12 @@ export function mountAero(main,esc){
   function toBoard(){
    if(el('.an-board').getBoundingClientRect().top<0)el('.an-board').scrollIntoView({block:'start'});
   }
-  function openTurn(group=null,id=null){
-   select(null);map.approach(group,id);turnState(group,id);
-   el('.an-title').textContent=id?'Заход Т'+id:group?.name||'Заходы';
+  function openTurn(groups,id=null){
+   if(map.approach(groups,id)){
+    layers.side(null);measure();showZone(null);
+   }
+   turnState(groups,id);
+   el('.an-title').textContent=id?'Заход Т'+id:groups.map(g=>g.name).join(' · ')||'Карта';
    toBoard();
   }
   bindTownSearch(body,map.spots,place=>{
@@ -242,7 +239,9 @@ export function mountAero(main,esc){
   let position;
   function select(z){
    position?.closeReview();
-   map.select(z);layers.side(null);turnState(null);measure();
+   map.select(z);layers.side(null);measure();showZone(z);
+  }
+  function showZone(z){
    el('.an-title').textContent=z?'Зона №'+z.id:'Все зоны';
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
    if(!z){
@@ -263,7 +262,7 @@ export function mountAero(main,esc){
     ${z.approxCut?'<p class="an-warn">Пунктир обозначает приблизительный срез угла.</p>':''}`;
   }
   el('.an-key').hidden=!list.some(z=>z.target);
-  if(site&&!isDefault)openTurn();else select(null);
+  select(null);
   position=positionPanel(body,p,map,sub.signal,()=>select(null));
   layers.start();
  }

@@ -23,7 +23,7 @@ export function fieldCard(rows){
  return `<section class="an-list an-site">
   <div class="an-flex"><h2>Посадочная линия</h2><span>±50 км</span></div>
   <div class="an-runway-tabs">
-   ${rows.map((r,i)=>`<button type="button" aria-pressed="false" data-side="${i}"><b>${r.course}</b>${i?'с востока':'с запада'}</button>`).join('')}
+   ${rows.map((r,i)=>`<button type="button" aria-pressed="false" data-side="${i}"><b>${i?'С востока':'С запада'}</b></button>`).join('')}
   </div>
   <table>
    <thead><tr><th>Курс</th><th>БПРС</th><th>ДПРС</th></tr></thead>

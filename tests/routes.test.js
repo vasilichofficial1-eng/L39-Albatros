@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {WGS84} from '../lib/geodesic-2.2.js';
-import {quickRoutes,prepareRoutes,fromBeacon,drawRoutes,tickLabel,tickDetails,routeLayers} from '../aero-routes.js';
+import {bindRoutes,routeBar,quickRoutes,prepareRoutes,fromBeacon,drawRoutes,tickLabel,tickDetails,routeLayers} from '../aero-routes.js';
 import {field} from '../district.js';
 import {projection} from '../aero-field.js';
 import {camera} from '../aero-aircraft.js';
@@ -14,24 +14,38 @@ test('Истинные азимуты и дальности №14 отсчиты
   assert.ok(Math.abs(p.az-az)<1e-6&&Math.abs(p.km-km)<1e-6);
  }
 });
-test('Пары маршрутов, оба направления, общий участок, пропуск МПУ',()=>{
- for(const side of [0,1]){
-  const mv=quickRoutes('mv',side),sv=quickRoutes('sv',side);
-  assert.deepEqual(mv.routes.map(r=>r.id),[11,12]);
-  assert.deepEqual(sv.routes.map(r=>r.id),[21,23]);
-  assert.equal(mv.routes[1].list[3].mpu,null);
-  assert.equal(sv.routes[0].list[0].mpu,side?47:354);
-  const a=prepareRoutes(mv,project),b=prepareRoutes(sv,project);
-  assert.equal(a.nodes.length,6);assert.equal(b.nodes.length,9);
-  assert.ok(a.edges.some(e=>e.lanes.length===2&&e.lanes[1].reverse));
-  assert.ok(b.edges.some(e=>e.lanes.length===2&&!e.lanes[1].reverse));
-  assert.deepEqual(b.nodes[0].entries.map(x=>x.mpu),[side?47:354,side?47:354]);
+test('Общий участок 21/23 и совпадающие линии 11/12 в разных направлениях',()=>{
+ const sv=prepareRoutes(quickRoutes('sv'),project);
+ assert.equal(sv.edges.length,8);assert.equal(sv.nodes.length,9);
+ assert.equal(sv.edges[0].ipu,37);assert(Math.abs(sv.edges[0].trueAz-37.804)<.001);
+ assert(sv.edges[0].ticks.every(t=>t.ids.join(',')==='21,23'));
+ for(const e of sv.edges.slice(1))assert.equal(e.ipu,Math.round(e.trueAz)%360);
+ const a=quickRoutes(11),b=quickRoutes(12);
+ assert.deepEqual(a.list.map(p=>p.coord),b.list.map(p=>p.coord).reverse());
+ assert.deepEqual(b.targets.map(t=>t.name),['Аэродром']);
+ const fwd=prepareRoutes(a,project),rev=prepareRoutes(b,project);
+ assert.equal(fwd.edges.length,4);assert.equal(rev.edges.length,4);
+ assert.equal(rev.nodes.length,6);
+ for(const [i,e] of fwd.edges.entries()){
+  const other=rev.edges[3-i];
+  assert(Math.abs((e.ipu-other.ipu+360)%360-180)<=1);
+  for(const [j,xy] of e.line.entries())assert(Math.hypot(...xy.map((v,k)=>v-other.line.at(-j-1)[k]))<1e-7);
  }
 });
-test('Засечки через 5 км от ИПМ непрерывно через все ППМ, включая встречные участки',()=>{
- const pairs=new Set(['mv','sv']);
- const all=routeLayers(pairs,0);
- assert.deepEqual(all.routes.map(r=>r.id),[21,23,11,12]);
+test('МРШ СВ остаётся при переключении 11/12, кнопки 090/270 нет',()=>{
+ assert.doesNotMatch(routeBar,/variant|090°|270°/);
+ const buttons=['sv','11','12'].map(pair=>({dataset:{pair},setAttribute(k,v){this[k]=v}}));
+ let ids;
+ bindRoutes({querySelectorAll:()=>buttons},{routes(s){ids=s?.routes.map(r=>r.id)||[]}});
+ for(const [i,result] of [[0,[21,23]],[1,[21,23,11]],[2,[21,23,12]],[0,[12]],[1,[11]],[1,[]]]){
+  buttons[i].onclick();assert.deepEqual(ids,result);
+  assert(!buttons.slice(1).every(b=>b['aria-pressed']==='true'));
+ }
+});
+for(const key of ['11','12'])test('Засечки через 5 км от ИПМ непрерывно через все ППМ · СВ и №'+key,()=>{
+ const pairs=new Set([key,'sv']);
+ const all=routeLayers(pairs);
+ assert.deepEqual(all.routes.map(r=>r.id),[21,23,+key]);
  const ticks=prepareRoutes(all,project).edges.flatMap(e=>e.ticks);
  assert(ticks.some(t=>t.ids.length===2&&t.pathKm===5));
  for(const route of all.routes){
@@ -61,11 +75,11 @@ test('Засечки через 5 км от ИПМ непрерывно чере
   assert.equal(marks.length,n);
  }
  assert.deepEqual(tickLabel({az:359.8,km:27.6}),['А≈000°','Д≈30 км']);
- pairs.delete('mv');assert.deepEqual(routeLayers(pairs,1).routes.map(r=>r.id),[21,23]);
+ pairs.delete(key);assert.deepEqual(routeLayers(pairs,1).routes.map(r=>r.id),[21,23]);
  pairs.clear();assert.equal(routeLayers(pairs,0),null);
 });
 for(const [w,h] of [[300,430],[344,480],[366,506],[390,705],[780,420],[844,285],[980,700]]){
- for(const group of ['sv','mv'])test('Подписи маршрутов '+group+' '+w+'×'+h,()=>{
+ for(const group of ['sv','11','12'])test('Подписи маршрутов '+group+' '+w+'×'+h,()=>{
   const model=prepareRoutes(quickRoutes(group,0),project);
   const range=[0,1].map(k=>model.nodes.map(p=>p.xy[k]));
   const center=range.map(v=>(Math.min(...v)+Math.max(...v))/2);
@@ -76,7 +90,8 @@ for(const [w,h] of [[300,430],[344,480],[366,506],[390,705],[780,420],[844,285],
   assert.equal(cards.length,model.nodes.length);assert.ok(marks.length>0);
   for(const [i,{rows,rect:[x,y,b,d]}] of cards.entries()){
    assert.match(rows[1][0],/^А \d{3}° · Д \d+ км$/);
-   assert.ok(rows[2][0].includes('МПУ'));
+   assert.equal(rows.length,2);
+   assert.ok(model.nodes.some(p=>p.name===rows[0][0]));
    assert.ok(x>=0&&y>=0&&x+b<=w&&y+d<=h);
    for(const {rect:[l,t,r,s]} of cards.slice(0,i))assert.ok(x+b<=l||l+r<=x||y+d<=t||t+s<=y);
   }
@@ -91,4 +106,25 @@ test('При нажатии на засечку доступны оба расч
  assert(marks.some(t=>t.tick===first&&t.rect));
  for(const label of [...tickLabel(first),...tickDetails(first)])assert(texts.includes(label),label);
  assert.equal(first.pathKm,5);assert.deepEqual(first.ids,[21,23]);
+});
+
+import {alternates,alternateCard} from '../aero-alternates.js';
+test('Запасные · 10 таблиц, 20 направлений, сохранены пропуски и разные КТА',()=>{
+ assert.equal(alternates.length,10);
+ assert.equal(new Set(alternates.map(a=>a.name)).size,10);
+ for(const a of alternates){
+  assert.equal(a.sides.length,2);
+  assert(Math.abs(Math.abs(a.sides[1].course-a.sides[0].course)-180)<1e-6);
+  const html=alternateCard(a);
+  assert.doesNotMatch(html,/undefined|null|NaN/);
+  for(const p of [a.kta,a.rsbn,...a.sides.flatMap(s=>[s.threshold,s.near,s.far])].filter(Boolean)){
+   assert(p.coord.every(Number.isFinite));
+   assert.match(p.label,/^С \d{2}°[0-5]\d′[0-5]\d\.\d″ · В 0\d{2}°[0-5]\d′[0-5]\d\.\d″$/);
+   assert(html.includes(p.label));
+  }
+ }
+ const [a,b]=alternates.filter(f=>f.name.startsWith('Котельниково'));
+ assert.notDeepEqual(a.kta,b.kta);assert.deepEqual(a.rsbn,b.rsbn);
+ assert.equal(a.sides[1].threshold,null);assert.equal(b.sides[1].threshold,null);
+ assert(!alternates.find(f=>f.name==='Ейск').sides[0].near);
 });

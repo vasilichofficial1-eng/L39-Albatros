@@ -2,16 +2,17 @@ import {speed} from './aero-turns.js';
 import {bearing} from './aero-aircraft.js';
 
 export const turnGroups=[
- {key:'double',name:'Двумя на 180',ids:[3,4]},
+ {key:'double',name:'2×180',ids:[3,4]},
  {key:'system',name:'Система',ids:[1,2]}
 ];
 export const groupFor=id=>turnGroups.find(g=>g.ids.includes(id));
 
 // Use the same paths for framing, drawing, label placement and hit testing.
 export function selectTurns({paths,links},group=null,id=null){
- const include=n=>!group||group.ids.includes(n);
+ const groups=Array.isArray(group)?group:group?[group]:[];
+ const include=n=>groups.some(g=>g.ids.includes(n));
  const visible=paths.filter(t=>include(t.id));
- return {group,paths:visible,focus:visible.find(t=>t.id===id),expanded:true,
+ return {groups,paths:visible,focus:visible.find(t=>t.id===id),expanded:true,
   links:links.filter(l=>include(l.from)&&(l.to===0||include(l.to)))};
 }
 
@@ -32,7 +33,7 @@ export const toolsBar=`<div class="an-turn-focus" hidden>
 
 export function turnCard(turns){
  if(!turns.length)return '';
- return `<section class="an-list an-approaches">
+ return `<section class="an-list an-approaches" hidden>
   <div class="an-flex"><h2>Заходы и развороты</h2><span>${speed} км/ч</span></div>
   <div class="an-turn-list">
    ${turnGroups.map(g=>`<div data-scheme-info="${g.key}"><h3>${g.name}</h3>
@@ -54,17 +55,26 @@ export function bindApproaches(root,map,open){
  const isOn=b=>b.getAttribute('aria-pressed')==='true';
  const buttons=[...root.querySelectorAll('[data-scheme]')];
  const cards=[...root.querySelectorAll('[data-scheme-info]')];
- function update(group,id){
-  for(const b of buttons)state(b,b.dataset.scheme===group?.key);
-  for(const card of cards)card.hidden=!!group&&card.dataset.schemeInfo!==group.key;
+ const panel=root.querySelector('.an-approaches');
+ function update(groups=[],id=null){
+  const active=new Set(groups.map(g=>g.key));
+  for(const b of buttons)state(b,active.has(b.dataset.scheme));
+  panel.hidden=!active.size;
+  for(const card of cards)card.hidden=!active.has(card.dataset.schemeInfo);
   const t=map.turns.find(t=>t.id===id);
   info.hidden=!t;
   info.textContent=t?input(t)+' · R '+km(t.turn.radius)+' · касательная '+direction(t.target):'';
  }
  for(const b of buttons){
-  const group=turnGroups.find(g=>g.key===b.dataset.scheme);
-  b.onclick=()=>open(isOn(b)&&info.hidden?null:group);
+  b.onclick=()=>{
+   const groups=turnGroups.filter(g=>{
+    const button=buttons.find(btn=>btn.dataset.scheme===g.key);
+    return button===b?!isOn(button):isOn(button);
+   });
+   open(groups);
+  };
  }
+ update();
  const towns=get('towns');
  towns.onclick=()=>{
   const on=!isOn(towns);

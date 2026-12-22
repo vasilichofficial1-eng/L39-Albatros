@@ -238,11 +238,11 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-chips{grid-template-columns:repeat(6,minmax(0,1fr))}
 .an-chips button{padding-inline:3px}
 
-.an-routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:6px;padding:2px 10px 8px;background:#0e1c29}
+.an-routes{display:grid;grid-template-columns:1.55fr 1fr 1fr 1.24fr;gap:6px;padding:2px 10px 8px;background:#0e1c29}
 .an-routes button,.an-map-actions button,.an-wide-tools button{border:1px solid #416176;border-radius:11px;background:#122a3bf5;color:#e3eff9;min-height:44px;font:700 13px/1.3 system-ui,sans-serif;touch-action:manipulation}
 .an-routes button{padding:4px 7px}
 .an-routes span{display:inline-flex;gap:6px;margin-left:4px;font-size:12px}
-.an-routes [data-variant]{min-width:55px;color:#a6e5ff}
+.an-routes [data-alternates]{color:#a6e5ff}
 .an-routes [aria-pressed=true],.an-map-actions [data-nav=locate][aria-pressed=true]{color:#87ffec;border-color:#72e3d1;background:#104346;box-shadow:inset 0 0 0 1px #72e3d14a}
 .an-route-hint{background:#0e1c29;color:#c3dfec;text-align:center;padding:0 6px 6px;font-size:12px;line-height:1.35}
 .an-map-actions{position:absolute;right:10px;bottom:10px;display:grid;justify-items:center;gap:7px}
@@ -270,3 +270,19 @@ body:has(.an-stage.an-wide){overflow:hidden;overscroll-behavior:none}
  .an-wide .an-wide-tools{padding-block:2px}
  .an-wide-tools button,.an-wide .an-routes button{min-height:36px}
 }
+dialog.an-alts{width:min(94vw,480px);max-width:94vw;max-height:88dvh;overflow:auto;background:#0d202f;color:#edf8ff;padding:0 16px 16px;font:14px/1.45 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.an-alts header,.an-alts article div,.an-alts .alt-item{display:flex;align-items:center;justify-content:space-between;gap:4px 8px}
+.an-alts header{position:sticky;top:0;padding:10px 0;background:#0d202f;border-bottom:1px solid #335164;z-index:1}
+.an-alts button{background:#173449;color:#bbf6ed;border:1px solid #395c70;border-radius:10px;min-width:42px;min-height:44px;font-weight:700;touch-action:manipulation}
+.an-alts header button{font-size:23px}
+.an-alts header h2{margin:0;font-size:clamp(15px,4.55vw,19px);color:inherit}
+.an-alts p{color:#ffcf88;font-size:12px;line-height:1.55;margin:10px 0}
+.an-alts .alt-item,.an-alts .alt-locate{width:100%;margin:6px 0;padding:10px;font-size:14px;flex-wrap:wrap}
+.an-alts .alt-item{color:#f3faff}
+.an-alts .alt-item small{color:#b4d8ec;font-size:12px}
+.an-alts h3{margin:15px 0 2px;color:#75efdc;font-size:16px}
+.an-alts article div{padding:9px 0;border-bottom:1px solid #243e50;flex-wrap:wrap}
+.an-alts article span{color:#a7c7d8}
+.an-alts article div small{width:100%;color:#dbebf7;font-size:clamp(11px,3.3vw,13px)}
+.an-alts button:active{background:#175853}
+@media(max-width:365px){.an-routes button{font-size:11px;padding-inline:1px}}

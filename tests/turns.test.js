@@ -69,7 +69,7 @@ test('Над картой только две кнопки схем, в карт
  assert(!turnCard(turns).includes('<button'));
  assert.equal(toolsBar.match(/<button /g).length,2);
  assert.deepEqual(turnGroups.map(g=>[g.name,...g.ids]),[
-  ['Двумя на 180',3,4],['Система',1,2]
+  ['2×180',3,4],['Система',1,2]
  ]);
  for(const g of turnGroups){
   assert(toolsBar.includes('aria-label="'+g.name+'"'));
@@ -83,7 +83,8 @@ test('В каждой схеме только своя пара, её дуги, 
  const cases=[
   [groupFor(3),[3,4],[[3,4]],[]],
   [groupFor(1),[1,2],[[2,0],[1,0]],[]],
-  [null,[1,2,3,4],[[3,4],[2,0],[1,0]],[]]
+  [null,[],[],[]],
+  [turnGroups,[1,2,3,4],[[3,4],[2,0],[1,0]],[]]
  ];
  for(const [group,ids,edges,returns] of cases){
   const selected=selectTurns(routes,group);
@@ -104,22 +105,22 @@ test('В каждой схеме только своя пара, её дуги, 
   assert.deepEqual([...new Set(marked.map(m=>m.id))],ids);
  }
 });
-test('Выбор другой схемы, возврат от точки к паре и сброс повторным нажатием',()=>{
+test('Схемы независимы, при отключении скрываются и подписи, и карточки',()=>{
  const buttons=turnGroups.map(g=>({dataset:{scheme:g.key},setAttribute(k,v){this[k]=v},getAttribute(k){return this[k]}}));
  const cards=turnGroups.map(g=>({dataset:{schemeInfo:g.key}}));
- const info={};
- const root={querySelector:k=>k==='.an-turn-info'?info:{},querySelectorAll:k=>k==='[data-scheme]'?buttons:cards};
+ const info={},panel={};
+ const root={querySelector:k=>k==='.an-turn-info'?info:k==='.an-approaches'?panel:{},querySelectorAll:k=>k==='[data-scheme]'?buttons:cards};
  const update=bindApproaches(root,{turns},g=>update(g));
- update(null);
- for(const [i,b] of buttons.entries()){
-  b.onclick();
-  assert.deepEqual(buttons.map(x=>x['aria-pressed']),buttons.map((_,j)=>String(i===j)));
-  assert.deepEqual(cards.map(x=>x.hidden),cards.map((_,j)=>i!==j));
- }
- update(groupFor(1),1);assert.equal(info.hidden,false);
- buttons[1].onclick();assert(info.hidden);assert(!cards[1].hidden&&cards[0].hidden);
- buttons[1].onclick();assert(cards.every(x=>!x.hidden));
- assert(buttons.every(x=>x['aria-pressed']==='false'));
+ const check=(...enabled)=>{
+  assert.deepEqual(buttons.map(b=>b['aria-pressed']),buttons.map((_,i)=>String(enabled.includes(i))));
+  assert.deepEqual(cards.map(x=>x.hidden),cards.map((_,i)=>!enabled.includes(i)));
+  assert.equal(panel.hidden,!enabled.length);
+ };
+ check();buttons[0].onclick();check(0);
+ buttons[1].onclick();check(0,1);
+ buttons[0].onclick();check(1);
+ update([groupFor(1)],1);assert.equal(info.hidden,false);
+ buttons[1].onclick();check();assert(info.hidden);
 });
 test('Окружность 15 км и покрытие всех дуг детальной офлайн-полосой',()=>{
  const ring=ring15();assert.equal(ring.length,360);

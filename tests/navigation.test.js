@@ -1,3 +1,4 @@
+import {alternates} from '../aero-alternates.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -141,6 +142,7 @@ test('Карта на телефоне и компьютере, привязка
  assert.equal(chartUI.layer,undefined);assert.equal(chartUI.grid,undefined);
  for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
   [w,h]=size;labels.length=0;cards.length=0;resize();paint();
+  assert(!labels.some(([v])=>/^Т[1-4]$/.test(v)));
   for(const z of data.zones)assert(labels.some(([v])=>v===z.id||String(v).startsWith('№'+z.id+' ·')||v==='№'+z.id));
   assert(labels.some(([v])=>v==='КТА'));
   assert(labels.some(([v])=>v==='15 км'));
@@ -158,7 +160,7 @@ test('Карта на телефоне и компьютере, привязка
  chartUI.select(null);
  // Check legibility and hit areas on a narrow overview and the full layout.
  for(const layout of [[300,430],[390,485],[880,560]]){
-  [w,h]=layout;resize();chartUI.approach();labels.length=0;paint();
+  [w,h]=layout;resize();chartUI.approach(turnGroups);labels.length=0;paint();
   for(const t of chartUI.turns){
    const tag=labels.find(([v])=>v==='Т'+t.id);
    assert(tag&&tag[1]>10&&tag[1]<w-10&&tag[2]>8&&tag[2]<h-8);
@@ -174,16 +176,19 @@ test('Карта на телефоне и компьютере, привязка
    }
    const [,clientX,clientY]=labels.find(([v])=>v==='Т'+group.ids[0]);
    for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX,clientY,button:0,pointerId:1}));
-   assert.deepEqual(taps.pop(),[group,group.ids[0]]);
+   assert.deepEqual(taps.pop(),[[group],group.ids[0]]);
   }
  }
- chartUI.approach();labels.length=0;paint();
+ chartUI.approach(turnGroups);labels.length=0;paint();
  assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,4);
  assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');
+ chartUI.approach([]);labels.length=0;paint();
+ assert(!labels.some(([v])=>/^Т[1-4]$/.test(v)));
+ assert(labels.some(([v])=>v==='15 км'));
  chartUI.select(data.zones[1]);labels.length=0;paint();
  for(const value of ['045°','068°','057° · 57 км','№2 · 1500 м','Д 47','Д 67'])assert(labels.some(([v])=>v===value),value);
  const before=labels.slice();
- for(const groups of [['mv'],['mv','sv'],['sv'],[]]){
+ for(const groups of [['11'],['11','sv'],['sv'],[]]){
   chartUI.routes(routeLayers(new Set(groups),0));labels.length=0;paint();
   assert(labels.some(([v])=>v==='№2 · 1500 м'));
  }
@@ -194,14 +199,22 @@ test('Карта на телефоне и компьютере, привязка
   for(const val of ['Т1','Т2','КТА','15 км'])assert(labels.some(([v])=>v===val),val);
  }
  chartUI.focus(-1);
- for(const layer of [quickRoutes('mv',0),null]){
+ for(const layer of [quickRoutes('11',0),null]){
   chartUI.routes(layer);labels.length=0;paint();
   for(const val of ['РСБН','БПРС','ДПРС'])assert(labels.some(([v])=>v===val),val);
+ }
+ let clicked;
+ chartUI.onAlternate(a=>clicked=a);
+ for(const a of alternates){
+  chartUI.alternate(a);labels.length=0;paint();
+  assert(labels.some(([v])=>v===a.name));
+  for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX:w/2,clientY:h/2,button:0,pointerId:1}));
+  assert.equal(clicked,a);
  }
  chartUI.select(null);chartUI.lock(true,true);
  for(const course of [90,180,270,359.99,0]){
   const pos={...example(2),course};
-  chartUI.update(pos,[pos.xy]);chartUI.routes(quickRoutes("mv",1));chartUI.routes(null);chartUI.zoom(1.2,[10,5]);
+  chartUI.update(pos,[pos.xy]);chartUI.routes(quickRoutes("12",1));chartUI.routes(null);chartUI.zoom(1.2,[10,5]);
   anchors.length=0;rotations.length=0;paint();
   assert.deepEqual(anchors[0],[w/2,h/2]);close(rotations[0],0);close(rotations.at(-1),-course*Math.PI/180);
  }

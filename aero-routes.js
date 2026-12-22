@@ -3,22 +3,44 @@ import {WGS84} from './lib/geodesic-2.2.js';
 import {bearing} from './aero-aircraft.js';
 import {norm} from './aero-geo.js';
 
-const groups={sv:{name:'МРШ СВ',ids:[21,23]},mv:{name:'МРШ МВ',ids:[11,12]}};
-const colors={21:'#ffd075',23:'#ffa3ec',11:'#9dccff',12:'#bef579'},ink='#081725';
+const colors={21:'#ffd075',23:'#ffa3ec',11:'#9dccff',12:'#9dccff'},ink='#081725';
 export const routeBar=`<div class="an-routes" role="group" aria-label="Основные маршруты">
- ${Object.entries(groups).map(([key,{name,ids}])=>`<button type="button" data-pair="${key}" aria-pressed="false" aria-label="${name}">${name} <span>${ids.map(n=>'<b style="color:'+colors[n]+'">'+n+'</b>').join(' ')}</span></button>`).join('')}
- <button type="button" data-variant aria-label="Вариант таблицы 090°. Сменить направление">090°</button>
- </div><div class="an-route-hint">Шаг 5 км · Нажмите на засечку для А и Д от РСБН</div>`;
+ <button type="button" data-pair="sv" aria-pressed="false">МРШ СВ <span><b style="color:${colors[21]}">21</b><b style="color:${colors[23]}">23</b></span></button>
+ <button type="button" data-pair="11" aria-pressed="false">МРШ 11</button>
+ <button type="button" data-pair="12" aria-pressed="false">МРШ 12</button>
+ <button type="button" data-alternates aria-haspopup="dialog">Запасные</button>
+ </div><div class="an-route-hint">ИПУ · Засечки через 5 км пути · А и Д от РСБН</div>`;
 
-export function quickRoutes(key,side){
- const g=groups[key];
- if(!g)return selection(0,Number(key),side);
- const routes=g.ids.map(id=>selection(0,id,side));
- return {tab:0,pair:key,side,title:g.name,routes,bounds:routes.flatMap(r=>r.bounds)};
+export function quickRoutes(key,side=0){
+ if(key==='sv'){
+  const routes=[21,23].map(id=>selection(0,id,side));
+  return {tab:0,routes,bounds:routes.flatMap(r=>r.bounds)};
+ }
+ const route=selection(0,Number(key),side);
+ if(route.id===12){
+  // The target belongs to the source table but is not a turn on the common line.
+  route.targets=route.list.filter(p=>p.name==='Аэродром');
+  route.list=route.list.filter(p=>!route.targets.includes(p));
+ }
+ return route;
 }
-export function routeLayers(pairs,side){
- const routes=Object.keys(groups).filter(k=>pairs.has(k)).flatMap(k=>quickRoutes(k,side).routes);
+export function routeLayers(keys){
+ const routes=keys.has('sv')?quickRoutes('sv').routes:[];
+ const mv=[...keys].reverse().find(k=>k==='11'||k==='12');
+ if(mv)routes.push(quickRoutes(mv));
  return routes.length?{routes,bounds:routes.flatMap(r=>r.bounds)}:null;
+}
+export function bindRoutes(stage,map){
+ const buttons=[...stage.querySelectorAll('[data-pair]')],keys=new Set();
+ for(const button of buttons)button.onclick=()=>{
+  const key=button.dataset.pair;
+  if(!keys.delete(key)){
+   if(key!=='sv'){keys.delete('11');keys.delete('12')}
+   keys.add(key);
+  }
+  for(const b of buttons)b.setAttribute('aria-pressed',String(keys.has(b.dataset.pair)));
+  map.routes(routeLayers(keys));
+ };
 }
 export function fromBeacon(coord){
  const g=WGS84.Inverse(...field.rsbn,...coord);
@@ -28,27 +50,31 @@ const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const clip=(x,l,h)=>Math.max(l,Math.min(x,h));
 
 // The continuous distance along each route starts at its first published fix.
-// An edge may be shared in either direction, with different distances at entry.
+// The first leg of 21/23 is shared, with a single set of five-kilometre marks.
 const stepM=5000;
 function addLeg(edge,prev,node,route,color,flown,toMap){
  const g=WGS84.Inverse(...prev.coord,...node.coord);
- const reverse=edge.from!==prev;
+ if(edge.line){
+  edge.color='#fff3ce';
+  for(const tick of edge.ticks){tick.ids.push(route.id);tick.color=edge.color}
+  return flown+g.s12;
+ }
+ edge.color=color;
+ edge.trueAz=norm(g.azi1);
+ // The study label for this leg is explicitly specified as 37° (computed 37.8°).
+ edge.ipu=([21,23].includes(route.id)&&flown===0)?37:Math.round(edge.trueAz)%360;
  const n=Math.max(2,Math.ceil(g.s12/750));
  function at(m){
   const pt=WGS84.Direct(...prev.coord,g.azi1,m);
   return [pt.lat2,pt.lon2];
  }
- if(!edge.line)edge.line=Array.from({length:n+1},(_,i)=>toMap(at(i*g.s12/n)));
- const lane=edge.lanes.length;
- edge.lanes.push({color,reverse,id:route.id});
+ edge.line=Array.from({length:n+1},(_,i)=>toMap(at(i*g.s12/n)));
  const end=flown+g.s12;
  for(let m=(Math.floor(flown/stepM)+1)*stepM;m<=end;m+=stepM){
-  const d=m-flown,coord=at(d),along=reverse?g.s12-d:d;
-  const same=edge.ticks.find(t=>Math.abs(t.along-along)<.001&&t.pathKm===m/1000);
-  if(same){same.ids.push(route.id);continue}
+  const along=m-flown,coord=at(along);
   const i=Math.min(n-1,Math.floor(along/g.s12*n));
   edge.ticks.push({coord,xy:toMap(coord),...fromBeacon(coord),along,pathKm:m/1000,ids:[route.id],
-   color,lane,tangent:edge.line.slice(i,i+2)});
+   color,tangent:edge.line.slice(i,i+2)});
  }
  return end;
 }
@@ -57,20 +83,21 @@ export function prepareRoutes(s,toMap){
  for(const route of routes){
   const color=colors[route.id]||colors[21];
   let prev,flown=0;
-  for(const p of route.list){
+  for(const p of route.list.concat(route.targets||[])){
    const key=p.coord.join(',');
    if(!nodes.has(key))nodes.set(key,{name:p.name,coord:p.coord,xy:toMap(p.coord),...fromBeacon(p.coord),entries:[]});
    const node=nodes.get(key);
-   node.entries.push({id:route.id,color,n:p.n,role:p.role,mpu:p.mpu});
+   node.entries.push({id:route.id,color});
+   if(route.targets?.includes(p)){node.target=true;node.entries[0].color='#ffcb84';continue}
    if(prev){
-    const pair=[prev.coord.join(','),key].sort().join('/');
-    if(!edges.has(pair))edges.set(pair,{from:prev,lanes:[],ticks:[]});
+    const pair=prev.coord.join(',')+'/'+key;
+    if(!edges.has(pair))edges.set(pair,{ticks:[]});
     flown=addLeg(edges.get(pair),prev,node,route,color,flown,toMap);
    }
    prev=node;
   }
  }
- return {origin:toMap(field.rsbn),nodes:[...nodes.values()],edges:[...edges.values()],dual:routes.length>1};
+ return {origin:toMap(field.rsbn),nodes:[...nodes.values()],edges:[...edges.values()]};
 }
 
 export function tickLabel(t){
@@ -85,15 +112,7 @@ const overlap=(p,q,gap=0)=>p[0]<q[0]+q[2]+gap&&p[0]+p[2]+gap>q[0]&&p[1]<q[1]+q[3
 const inside=([x,y],w,h)=>x>=0&&y>=0&&x<=w&&y<=h;
 const boxAt=([x,y],r)=>[x-r,y-r,2*r,2*r];
 const posText=p=>'А '+bearing(p.az)+' · Д '+Math.round(p.km)+' км';
-const mpuText=e=>'МПУ '+bearing(e.mpu);
-function caption(p,dual){
- const entries=p.entries;
- const title=entries.length>1?p.name:(dual?'№'+entries[0].id+' ':'')+p.name;
- const rows=[[title,'#f3f8ff'],[posText(p),'#b2eaff']];
- if(entries.length===1)rows.push([entries[0].role+' · '+mpuText(entries[0]),entries[0].color]);
- else for(const e of entries)rows.push(['№'+e.id+' '+e.role+' · '+mpuText(e),e.color]);
- return rows;
-}
+const caption=p=>[[p.name,'#f3f8ff'],[posText(p),'#b2eaff']];
 
 // Keep information boxes clear of the actual fixes, the aircraft and the map buttons.
 function position(point,width,height,w,h,taken,paths){
@@ -128,7 +147,40 @@ function position(point,width,height,w,h,taken,paths){
  return box;
 }
 
-export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft,blocked=[],selected=null){
+// Reserve space for true track angles before placing the denser zone boundary labels.
+export function courseLabels(model,screen,w,h,blocked=[]){
+ const courses=[],paths=[],taken=blocked.concat([[0,0,50,54],[0,h-40,120,40],[w-60,h-110,60,110]]);
+ for(const node of model.nodes)taken.push(boxAt(screen(node.xy),6));
+ const lines=model.edges.map(leg=>leg.line.map(screen));
+ for(const line of lines)for(const p of line)if(inside(p,w,h))paths.push(p);
+ for(const [index,leg] of model.edges.entries()){
+  const line=lines[index],first=line[0],last=line.at(-1),d=length(first,last)||1;
+  const dx=(last[0]-first[0])/d,dy=(last[1]-first[1])/d,color=leg.color;
+  if(d>=20){
+   // Anchor each course near departure, with a compact fallback on small screens.
+   const value=leg.ipu+'°';
+   const compact=w<540||d<110;
+   search:for(const label of compact?[value]:['ИПУ '+value,value]){
+    const bw=label.length*7+6,bh=17;
+    for(const offset of [7,15,23])for(const f of [.23,.32,.16,.41,.5,.61,.72,.84]){
+     const [a,b]=line[Math.round(f*(line.length-1))];
+     if(!inside([a,b],w,h))continue;
+     for(const side of [-1,1]){
+      const off=side*(offset+Math.abs(dy)*bw/2+Math.abs(dx)*bh/2);
+      const u=a-dy*off,v=b+dx*off,rect=[u-bw/2,v-bh/2,bw,bh];
+      if(u<bw/2+2||u>w-bw/2-2||v<bh/2+2||v>h-bh/2-2||taken.some(r=>overlap(rect,r,1)))continue;
+      if(paths.some(p=>overlap(boxAt(p,2),rect)))continue;
+      courses.push({rect,label,u,v,color});taken.push(rect);
+      break search;
+     }
+    }
+   }
+  }
+ }
+ return courses;
+}
+
+export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft,blocked=[],selected=null,planned=null){
  ctx.save();
  ctx.lineJoin='round';ctx.lineCap='round';ctx.textAlign='center';ctx.textBaseline='middle';ctx.setLineDash([]);
  const path=(pts,c,size)=>{
@@ -149,29 +201,25 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
  if(aircraft)taken.push(boxAt(aircraft,25));
  for(const node of nodes)taken.push(boxAt(node.pt,9));
  const samples=[],ticks=[];
+ const courses=labels?(planned||courseLabels(model,screen,w,h,taken)):[];
+ for(const c of courses)taken.push(c.rect);
  for(const leg of model.edges){
   const line=leg.line.map(screen),first=line[0],last=line.at(-1),d=length(first,last)||1;
   const dx=(last[0]-first[0])/d,dy=(last[1]-first[1])/d;
-  const shift=([x,y],s)=>[x-dy*s,y+dx*s];
-  const multi=leg.lanes.length>1;
-  path(line,ink,multi?9:6);
-  leg.lanes.forEach(({color,reverse},i)=>{
-   const offset=multi?(i?2:-2):0;
-   path(line.map(p=>shift(p,offset)),color,multi?2.6:3);
-   if(d<26)return;
-   const at=clip(Math.round((line.length-1)*(multi?(i ? .68 : .32):.5)),0,line.length-1);
-   const [x,y]=shift(line[at],offset),f=reverse?-1:1;
-   const head=[[x-5*dx*f-dy*5,y-5*dy*f+dx*5],[x+3*dx*f,y+3*dy*f],[x-5*dx*f+dy*5,y-5*dy*f-dx*5]];
+  const color=leg.color;
+  path(line,ink,6);path(line,color,3);
+  if(d>=26){
+   const [x,y]=line[Math.round((line.length-1)*.57)];
+   const head=[[x-5*dx-dy*5,y-5*dy+dx*5],[x+3*dx,y+3*dy],[x-5*dx+dy*5,y-5*dy-dx*5]];
    path(head,ink,5);path(head,color,2.4);
-  });
+  }
   for(const p of line)if(inside(p,w,h)&&(!samples.length||length(samples.at(-1),p)>7))samples.push(p);
   for(const t of leg.ticks){
    const pt=screen(t.xy);
    if(!inside(pt,w,h))continue;
    const [a,b]=t.tangent.map(screen),dist=length(a,b)||1;
    const normal=[(a[1]-b[1])/dist,(b[0]-a[0])/dist];
-   const sign=multi&&t.ids.length===1?(t.lane?1:-1):0;
-   ticks.push({tick:t,pt,normal,sign,hit:pt.map((v,k)=>v+normal[k]*sign*6)});
+   ticks.push({tick:t,pt,normal,hit:pt});
   }
  }
  if(inside(origin,w,h)&&!blocked.length){
@@ -183,12 +231,12 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
  }
  const small=w<510||h<420,font=small?10.5:12,row=small?13:15;
  // Tile arrivals cause redraws without changing any screen positions.
- const layoutKey=[w,h,scale,...origin,...blocked.flat(),...nodes.flatMap(p=>p.pt),...(flightRect||[]),...(aircraft||[])].join(',');
+ const layoutKey=[w,h,scale,...origin,...taken.flat(),...nodes.flatMap(p=>p.pt),...(flightRect||[]),...(aircraft||[])].join(',');
  const cards=labels&&model.layoutKey===layoutKey?model.cards:[];
  if(labels&&model.layoutKey!==layoutKey){
   ctx.font='700 '+font+'px Arial,sans-serif';
   const items=nodes.map(p=>{
-   const rows=caption(p,model.dual);
+   const rows=caption(p);
    const width=Math.min(w<340?117:small?140:194,Math.ceil(Math.max(...rows.map(([t])=>ctx.measureText(t).width)))+14);
    return {p,rows,width};
   });
@@ -224,22 +272,20 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
   for(let i=1;i<12;i++)taken.push(boxAt([p.pt[0]+dx*i/12,p.pt[1]+dy*i/12],1));
  }
  const marks=[];
- // Reverse lanes have independent kilometre counters. Draw their marks on
- // opposite sides, even if they are less than one pixel apart along the line.
  for(const item of ticks){
-  const {tick:t,pt:[x,y],normal:[nx,ny],sign}=item;
-  const a=sign?sign*1.5:-6,b=sign?sign*9:6;
-  const mark=[[x+nx*a,y+ny*a],[x+nx*b,y+ny*b]];
+  const {tick:t,pt:[x,y],normal:[nx,ny]}=item;
+  const r=scale<5?3:6;
+  const mark=[[x-nx*r,y-ny*r],[x+nx*r,y+ny*r]];
   path(mark,ink,3.8);path(mark,t.color,2);
   marks.push(item);
  }
  const occupied=taken.slice();
  for(const {hit} of marks)occupied.push(boxAt(hit,3));
  for(const item of marks){
-  if(!labels)break;
-  const {tick:t,pt:[x,y],normal:[nx,ny],sign}=item;
+  if(!labels||scale<8)break;
+  const {tick:t,pt:[x,y],normal:[nx,ny]}=item;
   const bw=54,bh=29;
-  const sides=sign?[sign]:[1,-1];
+  const sides=[1,-1];
   for(const [side,along] of sides.flatMap(s=>[0,14,-14,26,-26].map(a=>[s,a]))){
    const off=side*(11+Math.abs(nx)*bw/2+Math.abs(ny)*bh/2);
    const u=x+nx*off+ny*along,v=y+ny*off-nx*along,rect=[u-bw/2,v-bh/2,bw,bh];
@@ -260,13 +306,17 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
   let part=[];
   for(let k=0;k<=n;k++){
    const q=[x+(b[0]-x)*k/n,y+(b[1]-y)*k/n];
-   const covered=blocked.some(r=>overlap(boxAt(q,1),r));
+   const covered=blocked.some(r=>overlap(boxAt(q,1),r))||courses.some(c=>overlap(boxAt(q,1),c.rect));
    if(!covered)part.push(q);
    if(covered||k===n){
     if(part.length>1){path(part,ink,3);path(part,p.entries[0].color,1.3)}
     part=[];
    }
   }
+ }
+ for(const {rect,label,u,v,color} of courses){
+  ctx.fillStyle=ink;ctx.beginPath();ctx.roundRect(...rect,4);ctx.fill();
+  text(label,u,v,color,12,rect[2]-3);
  }
  for(const {p,rows,rect} of cards){
   const [l,t,b,d]=rect,dy=(d-6)/rows.length;
@@ -275,9 +325,13 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
  }
  for(const p of nodes){
   const [x,y]=p.pt;
-  ctx.beginPath();ctx.arc(x,y,8,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();
+  if(p.target){
+   const diamond=[[x,y-4],[x+4,y],[x,y+4],[x-4,y],[x,y-4]];
+   path(diamond,ink,4);path(diamond,'#ffcb84',1.8);
+   continue;
+  }
+  ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=ink;ctx.fill();
   ctx.strokeStyle=p.entries.length>1?'white':p.entries[0].color;ctx.lineWidth=2;ctx.stroke();
-  text(p.entries.length>1?'•':String(p.entries[0].n),x,y,'white',11);
  }
  if(selected){
   const hit=marks.find(m=>m.tick===selected);
@@ -294,5 +348,5 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
   }
  }
  ctx.restore();
- return {cards,marks,taken};
+ return {cards,marks,taken,courses};
 }
