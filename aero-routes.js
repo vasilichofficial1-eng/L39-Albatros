@@ -196,7 +196,7 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
   const orders=[a=>-a.p.entries.length,a=>a.p.pt[0],a=>-a.p.pt[0],a=>a.p.pt[1],a=>-a.p.pt[1],
    a=>Math.abs(a.p.pt[0]-w/2),a=>-Math.abs(a.p.pt[0]-w/2),a=>Math.abs(a.p.pt[1]-h/2)];
   let best=Infinity;
-  for(const order of orders.slice(0,blocked.length?3:orders.length)){
+  for(const order of orders.slice(0,blocked.length&&items.length>9?2:orders.length)){
    const avoid=taken.slice(),candidate=[];
    let score=0;
    for(const {p,rows,width} of items.slice().sort((a,b)=>order(a)-order(b))){
@@ -252,9 +252,21 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
    break;
   }
  }
- for(const {p,rect:[l,t,b,d]} of cards){
-  const [x,y]=p.pt,link=[p.pt,[clip(x,l+4,l+b-4),clip(y,t+4,t+d-4)]];
-  path(link,ink,3);path(link,p.entries[0].color,1.3);
+ for(const {p,rect:[l,t,width,d]} of cards){
+  const [x,y]=p.pt,link=[p.pt,[clip(x,l+4,l+width-4),clip(y,t+4,t+d-4)]];
+  // Do not run a long leader across the numbers on a zone boundary.
+  const [a,b]=link;
+  const n=Math.max(1,Math.ceil(length(a,b)/4));
+  let part=[];
+  for(let k=0;k<=n;k++){
+   const q=[x+(b[0]-x)*k/n,y+(b[1]-y)*k/n];
+   const covered=blocked.some(r=>overlap(boxAt(q,1),r));
+   if(!covered)part.push(q);
+   if(covered||k===n){
+    if(part.length>1){path(part,ink,3);path(part,p.entries[0].color,1.3)}
+    part=[];
+   }
+  }
  }
  for(const {p,rows,rect} of cards){
   const [l,t,b,d]=rect,dy=(d-6)/rows.length;

@@ -247,7 +247,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    text('РСБН',[u-12,v-22],'#ffcf83',11);
    reserved.push([u-35,v-32,46,19]);
   }
-  const labels=annotate(ctx,shapes,screen,w,h,highlight,reserved,circle,text);
+  const labels=annotate(ctx,shapes,screen,w,h,highlight,reserved,circle,text,courseMap);
   marks=labels.marks;
   let blocked=labels.taken;
   tickHits=[];
