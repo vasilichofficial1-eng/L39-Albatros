@@ -1,13 +1,9 @@
 import {WGS84} from './lib/geodesic-2.2.js';
 import {geographic,project,norm} from './aero-geo.js';
 
-// User-supplied Google Maps observations. These are not runway thresholds
-// from an aeronautical publication. Labels are nominal, in true degrees.
-export const fieldCenter=[45+52/60+43/3600,40+6/60+19/3600];
-export const landings=[
- {course:'090°',point:[45.880391,40.089246],near:[45.880573,40.077880],far:[45.880809,40.040325]},
- {course:'270°',point:[45.880086,40.120660],near:[45.880060,40.138605],far:[45.879614,40.171335]}
-];
+import {field} from './district.js';
+export const fieldCenter=field.kta;
+export const landings=field.sides;
 export const extension=50000;
 export function sameField(center){
  return WGS84.Inverse(...center,...fieldCenter).s12<1;
@@ -27,7 +23,7 @@ export function makeField(){
   const path=Array.from({length:1+extension/1000},(_,i)=>direct(point,out,i*1000));
   const beacons=[near,far].map((coord,j)=>{
    const g=WGS84.Inverse(...point,...coord);
-   return {coord,name:j?'ДПРМ':'БПРМ',distance:g.s12,offset:g.s12*Math.sin((g.azi1-out)*radians)};
+   return {coord,name:j?'ДПРС':'БПРС',distance:g.s12,offset:g.s12*Math.sin((g.azi1-out)*radians)};
   });
   return {point,course,actual:norm(azi1),length:s12,out,path,beacons};
  });
@@ -112,7 +108,7 @@ export function drawField(ctx,rows,screen,scale,width,height,text,line,circle,ac
   line(tick([x,y],8),'#101926',5);line(tick([x,y],8),ink,2.6);
   if(x>-5&&x<width+5){
    const q=caption(shift([x,y],along,big?0:d*9),-24-14*Math.abs(normal[0]),big?30:18);
-   if(q)text((big?'ТП ':'')+row.course,q,ink,12,750);
+   if(q)text((big?'Порог ':'')+row.course,q,ink,12,750);
   }
   for(const [k,mark] of row.marks.entries()){
    const [u,v]=screen(mark.xy);

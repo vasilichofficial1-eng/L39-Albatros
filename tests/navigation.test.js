@@ -10,10 +10,10 @@ import {edgeAnchors} from '../aero-annotations.js';
 
 const data=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',import.meta.url))));
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} vs ${b}`);
-test('Девять заданных центров и высот, включая переход через север',()=>{
- assert.deepEqual(data.zones.map(z=>[z.exitM,...z.target]),[
-  [1200,45,37],[1500,57,57],[1800,85,40],[2100,120,40],[2400,163,30],
-  [1500,206,30],[1800,250,40],[2100,285,40],[1500,355,22]
+test('Одиннадцать заданных центров и высот, включая переход через север',()=>{
+ assert.deepEqual(data.zones.map(z=>[z.exitM,...z.target.map(Math.round)]),[
+  [1200,45,39],[1500,57,57],[1800,85,40],[2100,120,40],[2400,162,30],
+  [1500,209,30],[1800,250,40],[2100,285,40],[1500,353,22],[null,359,6],[null,103,61]
  ]);
  for(const zone of data.zones){
   const t=polar(...zone.target);
@@ -24,12 +24,12 @@ test('Девять заданных центров и высот, включая
 });
 test('Контур №2 сохраняет исходные пять вершин отдельно от заданных границ',()=>{
  const z=data.zones[1],vs=outline(z,data.center);
- assert.deepEqual(z.az,[45,68]);assert.deepEqual(z.km,[48,65]);
+ assert.deepEqual(z.az.map(Math.round),[45,68]);assert.deepEqual(z.km.map(Math.round),[47,67]);
  assert.deepEqual(vs.map(v=>geographic(data.center,v).map(x=>+x.toFixed(6))),
-  [[46.090786,40.655402],[46.103146,40.900904],[46.242765,40.775715],[46.233693,40.607425],[46.135683,40.587837]]);
- assert.deepEqual(edgeAnchors(z,vs,vs),[vs[3],vs[1]]);
- close(radial(vs[1]).km,66.502227);
- close(radial(vs[4]).km,47.04685);
+  [[46.233611,40.613611],[46.233333,40.782222],[46.100556,40.911389],[46.0925,40.655278],[46.135833,40.595278]]);
+ assert.deepEqual(edgeAnchors(z,vs,vs),[vs[0],vs[2]]);
+ close(radial(vs[2]).km,67.087348);
+ close(radial(vs[4]).km,47.409604);
 });
 test('Проверяются высота, центр, форма и координаты многоугольника',()=>{
  const z=data.zones[1];
@@ -129,9 +129,10 @@ test('Карта на телефоне и компьютере, привязка
  for(const size of [[300,430],[350,481],[464,545],[740,470],[870,565],[1110,720]]){
   [w,h]=size;labels.length=0;cards.length=0;resize();paint();
   for(const z of data.zones){
+   if(z.radius){assert(labels.some(([v])=>v===z.id));continue}
    assert(labels.some(([v])=>v===z.exitM+' м'));
    assert(labels.some(([v])=>v===z.az.map(bearing).join('–')));
-   assert(labels.some(([v])=>v===bearing(z.target[0])+' · '+z.target[1]+' км'));
+   assert(labels.some(([v])=>v===bearing(z.target[0])+' · '+Math.round(z.target[1])+' км'));
   }
   const boxes=cards.filter(c=>c[2]>30);
   assert.equal(boxes.length,9);
@@ -157,7 +158,7 @@ test('Карта на телефоне и компьютере, привязка
     redraw();labels.length=0;paint();
     const tags=labels.filter(([v])=>/^Т[1-6]$/.test(v));
     assert.deepEqual(tags.map(([v])=>v),group.ids.map(id=>'Т'+id));
-    if(group!==groupFor(3))assert(labels.some(([v,x,y])=>v==='ЦЕНТР'&&x>0&&x<w&&y>0&&y<h));
+    if(group!==groupFor(3))assert(labels.some(([v,x,y])=>v==='КТА'&&x>0&&x<w&&y>0&&y<h));
     for(const [,x,y] of tags)assert(x>=10&&x<=w-10&&y>=8&&y<=h-8);
    }
    const [,clientX,clientY]=labels.find(([v])=>v==='Т'+group.ids[0]);
@@ -166,7 +167,7 @@ test('Карта на телефоне и компьютере, привязка
   }
   for(const id of [5,6]){
    chartUI.approach(groupFor(id),id);labels.length=0;paint();
-   for(const title of ['Т'+id,'ЦЕНТР']){
+   for(const title of ['Т'+id,'КТА']){
     const tag=labels.find(([v])=>v===title);
     assert(tag&&tag[1]>=0&&tag[1]<=w&&tag[2]>=0&&tag[2]<=h);
    }
@@ -198,4 +199,35 @@ test('Карта на телефоне и компьютере, привязка
  chartUI.history(null);labels.length=0;segments.length=0;paint();
  assert(!labels.some(([v])=>v==='СТАРТ'));assert.equal(segments.length,0);
  controller.abort();
+});
+
+test('Тихорецк · параметры таблиц, обе стороны и независимые одноимённые пункты',async()=>{
+ const {zones,field,points,rows,routes,selection}=await import('../district.js');
+ const {WGS84}=await import('../lib/geodesic-2.2.js');
+ assert.equal(points.length,23);
+ assert.equal(Object.keys(routes).length,11);
+ assert.deepEqual(field.kta,data.center);
+ for(const [i,z] of zones.entries()){
+  const profile=data.zones[i];
+  assert.deepEqual(z.center,profile.centerLL);
+  assert.deepEqual([z.min,z.max,z.exitM,z.radius],[profile.minM,profile.maxM,profile.exitM,profile.radius]);
+  if(z.radius){
+   for(const v of outline(profile,data.center)){
+    const p=geographic(data.center,v);
+    close(WGS84.Inverse(...z.center,...p).s12,z.radius*1000,.001);
+   }
+  }else assert.deepEqual(selection(1,z.id,0).bounds,profile.vertices);
+ }
+ for(const side of [0,1]){
+  for(const id of Object.keys(routes))for(const p of rows(+id,side))assert(p.coord.every(Number.isFinite));
+  assert.deepEqual(rows(5,side).at(-1).coord,field.sides[side].far);
+  assert.equal(rows(21,side)[0].mpu,side?47:354);
+ }
+ assert.equal(rows(12,1)[3].km,null);
+ assert.notDeepEqual(rows(11,0)[2].coord,rows(23,0)[2].coord);
+ rows(14,0).forEach(({coord},i)=>{
+  const g=WGS84.Inverse(...field.rsbn,...coord);
+  close((360+g.azi1)%360,[308,353,49,55][i]);
+  close(g.s12,[18,25,38,12][i]*1000,.001);
+ });
 });

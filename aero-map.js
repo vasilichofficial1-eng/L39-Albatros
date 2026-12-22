@@ -10,6 +10,7 @@ import {placesFor,drawPlaces} from './aero-places.js';
 import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
 import {annotate} from './aero-annotations.js';
 
+import {drawDistrict,field} from './district.js';
 const tau=Math.PI*2;
 const d2=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
 const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
@@ -41,6 +42,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const home=mid(low,high);
  const pointers=new Map();
  let w=1,h=1,scale=1,base=1,center=origin,highlight=null,fix=null,track=[],pin=null,follow=false,fitMode='all';
+ let district=null;
  let archive=null,cursor=0;
  const projected=new WeakMap();
  function trackPoint(pt){
@@ -69,6 +71,12 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(mode!=='town')town=null;
   if(mode==='all'&&w<540&&site)center=[home[0]+Math.max(0,22-(w-300)*.08)/scale,home[1]];
   notifyMode({follow,trackUp,rotating:false});
+  if(mode==='district'&&district){
+   const pts=district.bounds.map(view.toMap);
+   const [xs,ys]=[0,1].map(k=>pts.map(pt=>pt[k]));
+   center=[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2];
+   scale=Math.min(62,(w-88)/Math.max(1,Math.max(...xs)-Math.min(...xs)),(h-116)/Math.max(1,Math.max(...ys)-Math.min(...ys)));
+  }
   if(mode==='archive'&&archive){
    const {lo,hi}=archive;
    center=mid(lo,hi);
@@ -185,7 +193,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(overlays.towns)towns?.draw(ctx,screen,scale,w,h);
   terrain?.draw(ctx,screen,scale,w,h,overlays);
   const reserved=[];
-  if(site&&overlays.ring)drawRing(ring,screen,scale,w,h,line,text,reserved);
+  if(site&&overlays.ring&&!district)drawRing(ring,screen,scale,w,h,line,text,reserved);
   for(const s of shapes){
    const focus=highlight===s.z,muted=highlight&&!focus;
    const color=focus?'#ffc27a':muted?'#81c9ce':'#68ffeb';
@@ -197,12 +205,12 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
     line([vs[2],vs[3]],'#0b1926',4);
     line([vs[2],vs[3]],'#ffbb66',2.5,[4,4]);
    }
-   if(focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
+   if(!s.z.radius&&focus&&scale/base>1.35)for(const v of vs)circle(v,3.8,'#ffca87','#172536',2);
   }
-  const plan=site?turnLayout(shown,screen,scale,w,h):null;
+  const plan=site&&!district&&fitMode!=='field'?turnLayout(shown,screen,scale,w,h):null;
   const full=!rows.length||!showLine||scale>95;
   const toCenter=shown.group&&(shown.links.some(l=>l.to===0)||shown.paths.some(t=>t.toCenter));
-  const labelCenter=shown.focus?shown.focus.toCenter:full||scale<20||toCenter;
+  const labelCenter=fitMode==='field'||(shown.focus?shown.focus.toCenter:full||scale<20||toCenter);
   if(labelCenter&&toCenter)reserved.push([x-23,y+17,46,16]);
   if(showLine&&rows.length)drawField(ctx,rows,screen,scale,w,h,text,line,circle,active,reserved,plan?.keepClear);
   turnHits=plan?drawTurns(plan,w,h,line,circle,text,reserved):[];
@@ -213,7 +221,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   }
   circle(o,full?8:4,'#e8f6ff','#0a1c2c',1.5);circle(o,full?3:1.7,null,'#fff');
   if(full)line([[x-14,y],[x-6,y]],'#fff',1.5);
-  if(labelCenter)text('ЦЕНТР',[x,y+25],'#d9e5ef',10);
+  if(labelCenter)text(site?'КТА':'ЦЕНТР',[x,y+25],'#d9e5ef',10);
   const aircraft=fix&&!archive?screen(fix.xy):null;
   const visibleFix=aircraft&&aircraft[0]>=0&&aircraft[1]>=0&&aircraft[0]<=w&&aircraft[1]<=h;
   if(rows.length&&showLine&&scale<19)reserved.push([x-75,y-8,150,42]);
@@ -233,11 +241,17 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(archive)for(const pt of [archive.points[0],archive.points.at(-1),archive.points[cursor]]){
    const [u,v]=screen(pt);reserved.push([u-34,v-32,68,64]);
   }
-  const labels=annotate(ctx,shapes,screen,o,w,h,highlight,showLabels,reserved,line,circle,text,fitMode==='all'&&site&&!fix);
+  const labels=annotate(ctx,district?[]:shapes,screen,o,w,h,highlight,showLabels,reserved,line,circle,text,fitMode==='all'&&site&&!fix);
   marks=labels.marks;
-  if(overlays.towns){
+  if(overlays.towns&&!district){
    const blocked=labels.taken.concat(plan?.keepClear||[],marks.map(m=>[m.pos[0]-9,m.pos[1]-9,18,18]));
    drawPlaces(ctx,spots,town,screen,scale,w,h,blocked,circle,text);
+  }
+  if(district)drawDistrict(ctx,district,ll=>screen(view.toMap(ll)),w,h,true);
+  else if(site&&showLine&&scale>24){
+   const [u,v]=screen(view.toMap(field.rsbn));
+   circle([u,v],3.5,'#ffcf83','#06192a',2);
+   text('РСБН',[u-12,v-22],'#ffcf83',11);
   }
   if(archive){
    const start=screen(archive.points[0]),end=screen(archive.points.at(-1));
@@ -295,7 +309,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const z=hit||shapes.find(s=>s.z!==highlight&&inOutline(at,s.edges))?.z;
    const start=turnHits.filter(t=>d2(tap,t.pos)<11).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0];
    if(!follow&&start)openTurn(groupFor(start.id),start.id);
-   else if(z&&!follow)choose(z);
+   else if(z&&!follow&&!district)choose(z);
    else if(Math.hypot(...at)<=2000){
     pin=at;measure(radial(view.toRadial(at)),view.toLL(at));render();
    }
@@ -314,10 +328,11 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   labels(on){showLabels=on;render()},
   axis(on){showLine=on;render()},
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;showLine=true;fit('field')},
-  select(z){active=-1;highlight=z;pin=null;fit(z?'one':'all')},
+  district(s){district=s;active=-1;highlight=null;pin=null;fit('district')},
+  select(z){district=null;active=-1;highlight=z;pin=null;fit(z?'one':'all')},
   clearPin(){pin=null;render()},
   history(points){
-   archive=null;pin=null;
+   archive=null;pin=null;if(points?.length)district=null;
    if(!points?.length){if(fitMode==='archive')fitMode='';render();return}
    const path=[],lo=[Infinity,Infinity],hi=[-Infinity,-Infinity];
    const coords=points.map(p=>{

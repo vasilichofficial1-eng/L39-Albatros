@@ -12,12 +12,12 @@ const profile=validate(JSON.parse(readFileSync(new URL('../data/L39-Zones.json',
 const rows=makeField();
 const view=projection(profile.center);
 
-test('Две точки посадки и две части одной геодезической по 50 км',()=>{
+test('Два порога ВПП и две части одной геодезической по 50 км',()=>{
  const [a,b]=rows;
- assert.deepEqual(a.point,[45.880391,40.089246]);
- assert.deepEqual(b.point,[45.880086,40.120660]);
- close(a.actual,90.78515069);close(b.actual,270.80770237);
- close(a.length,2438.9124084);
+ assert.deepEqual(a.point,[45.880361111111114,40.088944444444444]);
+ assert.deepEqual(b.point,[45.88005555555556,40.12108333333333]);
+ close(a.actual,90.768346797);close(b.actual,270.791418851);
+ close(a.length,2495.18259203);
  assert.ok(a.path.at(-1)[1]<a.point[1]&&b.path.at(-1)[1]>b.point[1]);
  for(const {path,point} of rows){
   assert.equal(path.length,51);
@@ -28,9 +28,9 @@ test('Две точки посадки и две части одной геод�
 
 test('Все четыре привода остаются на исходных координатах, независимо от оси',()=>{
  const marks=rows.flatMap(r=>r.beacons);
- assert.deepEqual(marks.map(m=>m.coord),[[45.880573,40.077880],[45.880809,40.040325],[45.880060,40.138605],[45.879614,40.171335]]);
- assert.deepEqual(marks.map(m=>Math.round(m.distance)),[883,3798,1393,3934]);
- assert.deepEqual(marks.map(m=>Math.round(Math.abs(m.offset))),[8,4,17,4]);
+ assert.deepEqual(marks.map(m=>m.coord),[[45.880583333333334,40.07786111111111],[45.88086111111111,40.040388888888884],[45.88008333333333,40.13861111111111],[45.87961111111111,40.17136111111111]]);
+ assert.deepEqual(marks.map(m=>Math.round(m.distance)),[861,3770,1361,3903]);
+ assert.deepEqual(marks.map(m=>Math.round(Math.abs(m.offset))),[13,6,22,6]);
  assert.ok(sameField(profile.center));
  assert.ok(!sameField(rows[0].point));
  close(distance(fieldCenter,profile.center),0,.01);
@@ -60,7 +60,7 @@ test('Снимки покрывают все зоны, обе части оси 
 test('Google Maps открывает спутник на выбранной точке без трека',()=>{
  const url=new URL(googleLink(rows[1].beacons[0].coord,17));
  assert.equal(url.origin,'https://www.google.com');
- assert.deepEqual(Object.fromEntries(url.searchParams),{api:'1',map_action:'map',center:'45.880060,40.138605',zoom:'17',basemap:'satellite'});
+ assert.deepEqual(Object.fromEntries(url.searchParams),{api:'1',map_action:'map',center:'45.880083,40.138611',zoom:'17',basemap:'satellite'});
 });
 
 test('Неполный комплект, повтор пропуска и запуск из кэша без запросов',async t=>{

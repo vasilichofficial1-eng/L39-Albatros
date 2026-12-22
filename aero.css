@@ -246,3 +246,7 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
  .an-turn-info{font-size:11px}
  .an-zoom,.an-chart-head .an-btn{flex-shrink:0}
 }
+
+.an-board .dt-open{width:calc(100% - 24px);margin:9px 12px 0;color:#83f8e0;background:#14363c;border-color:#33736f}
+.an-chips{grid-template-columns:repeat(6,minmax(0,1fr))}
+.an-chips button{padding-inline:3px}

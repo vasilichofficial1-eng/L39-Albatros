@@ -16,7 +16,7 @@ const near=(x,y,eps=.00001)=>assert.ok(Math.abs(x-y)<eps,`${x} != ${y}`);
 const inverse=(x,y)=>WGS84.Inverse(...x,...y);
 const sameBearing=(a,b)=>near(norm(a-b+180)-180,0);
 test('Центр зоны 4, четыре точки начала, курс и направление по исходным данным',()=>{
- assert.deepEqual(zones[3].target,[120,40]);assert(inOutline(polar(120,40),outline(zones[3])));
+ assert.deepEqual(zones[3].target.map(Math.round),[120,40]);assert(inOutline(polar(120,40),outline(zones[3],fieldCenter)));
  assert.equal(speed,350);assert.equal(approaches.length,4);
  const inputs=[[285,22,285,-1,0],[105,22,105,-1,1],[290,17,270,-1,0],[70,17,90,1,1]];
  approaches.forEach(({start,heading,sign,side,turn},i)=>{
@@ -48,7 +48,7 @@ test('Т5 и Т6 на оси ВПП в 12 км от центра, правая �
   const {start,turn,heading,target,sign,final}=t;
   assert.equal(t.id,i+5);assert.equal(t.bank,30);assert.equal(sign,1);
   near(inverse(fieldCenter,start).s12,12000);sameBearing(inverse(fieldCenter,start).azi1,t.az);
-  near(t.az,[89.9341614,271.6591580][i],.000001);
+  near(t.az,[90.80259407,270.75747072][i],.000001);
   // Both landing points must lie on the same ray behind the start.
   const ends=landings.map(t=>inverse(start,t.point));
   sameBearing(ends[0].azi1,ends[1].azi1);
@@ -72,8 +72,8 @@ test('Т5 и Т6 на оси ВПП в 12 км от центра, правая �
   for(const p of final.slice(1))sameBearing(inverse(turn.foot,p).azi1,target);
  }
 });
-test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, радиусы четырёх исходных дуг сохранены',()=>{
- assert.deepEqual(approaches.map(t=>Math.round(t.turn.radius)),[2650,2831,2706,2928]);
+test('Связи идут от Т3 к Т4 и от Т1 и Т2 к центру, радиусы соответствуют новым порогам',()=>{
+ assert.deepEqual(approaches.map(t=>Math.round(t.turn.radius)),[2748,2741,2801,3018]);
  const {paths,links}=overlay(view);
  assert.deepEqual(links.map(l=>[l.from,l.to]),[[3,4],[2,0],[1,0]]);
  for(const {from,to,points} of links){
@@ -163,7 +163,7 @@ test('Т5 и Т6 не пересекают подписи приводов пр�
   const layout=turnLayout(selectTurns({paths,links},groupFor(id),id),screen,scale,w,h);
   const labels=[];
   drawField({},rows,screen,scale,w,h,(...a)=>labels.push(a),()=>{},()=>{},-1,[],layout.keepClear);
-  for(const mark of ['БПРМ','ДПРМ']){
+  for(const mark of ['БПРС','ДПРС']){
    const label=labels.find(([name])=>name===mark);
    assert(label,mark+' на Т'+id+' при ширине '+w);
    const [x,y]=label[1];

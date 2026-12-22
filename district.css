@@ -1,0 +1,29 @@
+dialog.dt-panel{position:fixed;inset:0;margin:auto;padding:0;width:min(94vw,480px);max-width:94vw;height:min(84dvh,740px);max-height:90dvh;color:#f3fbff;background:#0d202f;border:1px solid #335164;border-radius:20px;overflow:hidden;font:14px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}
+.dt-panel[open]{display:flex;flex-direction:column}
+.dt-panel::backdrop{background:#010a13bb;backdrop-filter:blur(4px)}
+.dt-panel button,.dt-panel input,.dt-panel select{font:600 14px system-ui;color:#e4f0f8;background:#162f40;border:1px solid #334f60;border-radius:11px;min-height:42px;padding:6px;min-width:0;margin:0;cursor:pointer}
+.dt-panel [aria-pressed=true],.dt-panel button[data-apply]{background:#78eed9;color:#06262b;border-color:#78eed9}
+.dt-panel button:disabled{opacity:.52}
+.dt-head,.dt-actions,.dt-pair,.dt-stats{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dt-head,.dt-actions{padding:10px 15px;border-bottom:1px solid #284353;font-size:19px}
+.dt-head button{width:42px}
+.dt-actions{border-top:1px solid #284353;border-bottom:none;gap:10px}
+.dt-actions button{flex:1;min-height:46px}
+.dt-actions button[data-apply]{flex:1.55}
+.dt-scroll{padding:12px 15px 20px;overflow:auto;overscroll-behavior:contain;flex:1}
+.dt-nav,.dt-dir,.dt-chips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:14px}
+.dt-nav{grid-template-columns:1.4fr .8fr 1fr 1.33fr;gap:4px}
+.dt-nav button{font-size:clamp(10px,3vw,13px);padding:3px}
+.dt-dir{grid-template-columns:1fr 1fr;gap:10px}
+.dt-dir label,.dt-panel small,.dt-panel p,.dt-pair span{display:block;color:#a8c0d0;font-size:13px}
+.dt-panel small{margin-top:5px;font-weight:450}
+.dt-panel p{line-height:1.5;margin:12px 0}
+.dt-panel input,.dt-panel select{width:100%;margin-top:4px;font-size:16px;background:#071924}
+.dt-panel .dt-warn{padding:10px;background:#362f26;color:#ffd591;border-radius:10px}
+.dt-row,.dt-panel .dt-item,.dt-pair{background:#142c3c;border-radius:12px;padding:11px 12px;margin:6px 0}
+.dt-panel .dt-item{display:block;width:100%;text-align:left}
+.dt-panel .dt-item[aria-pressed=true] small{color:#184448}
+.dt-pair{text-align:right;flex-wrap:wrap}
+.dt-row em,.dt-stats strong{color:#83f8e0;font-style:normal;font-size:13px}
+.dt-stats{border-top:1px solid #334c5d;padding-top:7px;margin-top:8px;font-size:13px}
+.dt-panel [hidden]{display:none!important}

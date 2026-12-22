@@ -69,7 +69,7 @@ test('Встроенный профиль открывается без импо
  const {profile,response}=await defaultZones();
  assert.equal(fetch.mock.calls.length,1);
  assert.equal(await response.text(),bytes);
- assert.deepEqual(profile.zones.map(z=>z.id),[1,2,3,4,5,6,7,8,9]);
+ assert.deepEqual(profile.zones.map(z=>z.id),[1,2,3,4,5,6,7,8,9,10,11]);
  assert(profile.zones.every(z=>!z.image&&!z.anchors&&(z.places||[]).every(p=>!p.uv)));
  assert(!manifest.files.includes('aero-review.js'));
  assert(!/an-shot|data-nav="review"|z\.image|aero-review/.test(read('aero.js')));

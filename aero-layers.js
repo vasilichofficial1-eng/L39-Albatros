@@ -32,17 +32,17 @@ export function fieldCard(rows){
    ${rows.map((r,i)=>`<button type="button" aria-pressed="false" data-side="${i}"><b>${r.course}</b>${i?'с востока':'с запада'}</button>`).join('')}
   </div>
   <table>
-   <thead><tr><th>Курс</th><th>БПРМ</th><th>ДПРМ</th></tr></thead>
+   <thead><tr><th>Курс</th><th>БПРС</th><th>ДПРС</th></tr></thead>
    <tbody>${rows.map(r=>`<tr><td>${link(r.point,r.course)}</td>${r.beacons.map(b=>`<td>${link(b.coord,dist(b.distance))}</td>`).join('')}</tr>`).join('')}</tbody>
   </table>
-  <p class="an-note">Расстояния от точки посадки. Нажмите на курс или расстояние для сверки в Google Maps.</p>
+  <p class="an-note">Расстояния от порога ВПП. Нажмите на курс или расстояние для сверки в Google Maps.</p>
   <details><summary>Точки и направление</summary>
-   <p>Белый отрезок соединяет две точки посадки (${dist(rows[0].length)}). Жёлтая линия продолжает его по геодезической на 50 км в обе стороны. Деления через 10 км.</p>
+   <p>Белый отрезок соединяет пороги ВПП (${dist(rows[0].length)}). Жёлтая линия продолжает его по геодезической на 50 км в обе стороны. Деления через 10 км.</p>
    <p>Направления по координатам ${rows.map(r=>number(r.actual).padStart(6,'0')+'°').join(' и ')}. Обозначения 090° и 270° условные. Координаты приводов оставлены без смещения.</p>
    ${rows.map(r=>`<div class="an-locations"><strong>${r.course}</strong>
-    ${[{name:'Точка посадки',coord:r.point},...r.beacons].map(b=>`<p>${link(b.coord,b.name)}${b.offset!=null?' · от оси ≈ '+dist(Math.abs(b.offset)):''}<br>${b.coord.map(v=>v.toFixed(6)).join(' · ')}</p>`).join('')}
+    ${[{name:'Порог ВПП',coord:r.point},...r.beacons].map(b=>`<p>${link(b.coord,b.name)}${b.offset!=null?' · от оси ≈ '+dist(Math.abs(b.offset)):''}<br>${b.coord.map(v=>v.toFixed(6)).join(' · ')}</p>`).join('')}
    </div>`).join('')}
-   <p>Источник — пользовательские отметки из Google Maps. Координаты не подтверждены аэронавигационными документами. Только для наземной сверки.</p>
+   <p>Источник — таблица аэродрома Тихорецк. Координаты не подтверждены аэронавигационными документами. Только для наземной сверки.</p>
   </details></section>`;
 }
 

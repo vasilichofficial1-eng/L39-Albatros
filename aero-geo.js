@@ -33,6 +33,10 @@ export function corners(z){
 // The optional chamfer is a visual estimate measured on the source.
 // The virtual corner is not part of the outline and is never a waypoint.
 export function outline(z,center){
+ if(z.radius)return Array.from({length:120},(_,i)=>{
+  const p=WGS84.Direct(...z.centerLL,i*3,z.radius*1000);
+  return project(center,[p.lat2,p.lon2]);
+ });
  if(z.vertices)return z.vertices.map(ll=>project(center,ll));
  const [a,b,c,d]=corners(z);
  return z.approxCut?[a,b,mix(c,b,z.approxCut[0]),mix(c,d,z.approxCut[1]),d]:[a,b,c,d];
@@ -61,10 +65,13 @@ export function validate(p){
    !Array.isArray(p.zones)||!between(p.zones.length,1,60))fail();
  const ids=new Set();
  for(const z of p.zones){
-  if(!z||!Number.isInteger(z.id)||!between(z.id,1,999)||ids.has(z.id)||
+  if(!z||!Number.isInteger(z.id)||!between(z.id,1,999)||ids.has(z.id)||(!z.radius&&(
     !pair(z.az)||!z.az.every(a=>between(a,0,360))||
     !between(norm(z.az[1]-z.az[0]),0.1,179.9)||
-    !pair(z.km)||z.km[0]<=0||z.km[0]>=z.km[1]||z.km[1]>500)fail();
+    !pair(z.km)||z.km[0]<=0||z.km[0]>=z.km[1]||z.km[1]>500)))fail();
+  if(z.radius!=null&&(!between(z.radius,.01,500)||!ll(z.centerLL)||!z.target||z.vertices||z.anchors||z.approxCut))fail();
+  if(z.centerLL!=null&&!ll(z.centerLL))fail();
+  if(z.minM!=null&&(!between(z.minM,0,30000)||!between(z.maxM,z.minM,30000)))fail();
   ids.add(z.id);
   if(z.exitM!=null&&(!Number.isInteger(z.exitM)||!between(z.exitM,0,30000)))fail();
   if(z.target!=null&&(!pair(z.target)||!between(z.target[0],0,360)||!between(z.target[1],.01,500)))fail();

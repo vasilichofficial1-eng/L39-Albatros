@@ -117,6 +117,7 @@ export function annotate(ctx,shapes,screen,origin,width,height,highlight,show,bl
  // At detailed scales each boundary is also labelled at its own side.
  const taken=blocked.concat(layout.map(t=>t.rect));
  if(show)for(const i of items){
+  if(i.z.radius)continue;
   if(!i.focus&&Math.min(i.box[2],i.box[3])<125)continue;
   const edges=edgeAnchors(i.z,i.vs,i.vsRadial);
   edges.forEach(([x,y],k)=>{
@@ -144,7 +145,7 @@ export function annotate(ctx,shapes,screen,origin,width,height,highlight,show,bl
    label(z.exitM+' м',(w+chip+4)/2,row+1,small?12:14,'#fff');
    const cy=small?29:34;
    circle([l+9,t+cy],3.6,c,null,1);circle([l+9,t+cy],1.4,null,c);
-   label(bearing(z.target[0])+' · '+z.target[1]+' км',(w+11)/2,cy,small?10:12,c);
+   label(bearing(z.target[0])+' · '+Math.round(z.target[1])+' км',(w+11)/2,cy,small?10:12,c);
    label(z.az.map(bearing).join('–'),w/2,h-9.5,small?10:11,'#d2dfed',600);
   }else label(z.id,w/2,h/2,14,c);
   ctx.restore();

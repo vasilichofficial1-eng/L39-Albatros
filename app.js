@@ -106,7 +106,7 @@ function studyCards(){
  const icon=path=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
  return `<nav class="studyCards" aria-label="Учебные разделы">
   <a href="#aero"><span>${icon('M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Zm4 5-2 7-6 3 2-7 6-3Zm-6 3 4 4')}</span>
-  <div><strong>Аэронавигатор</strong><small>9 зон · заходы · спутник</small></div>${I('right',18)}</a>
+  <div><strong>Аэронавигатор</strong><small>11 зон · 11 маршрутов · спутник</small></div>${I('right',18)}</a>
   <a href="#cases"><span>${icon('M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1')}</span>
   <div><strong>Особые случаи в полёте</strong><small>РЛЭ · Глава VIII</small></div>${I('right',18)}</a>
   <a href="#training"><span>${I('list',24)}</span><div><strong>Карточки тренажа</strong><small>15 карточек · отказы, теория, штурманский тренаж</small></div>${I('right',18)}</a>

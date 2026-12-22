@@ -1,3 +1,4 @@
+import {catalog} from './district.js';
 import {validate,geographic,norm,polar,limits} from './aero-geo.js';
 import {chart} from './aero-map.js';
 import {toolsBar,turnCard,bindApproaches} from './aero-approaches.js';
@@ -123,6 +124,7 @@ export function mountAero(main,esc){
      <div class="an-chart-head"><div><strong class="an-title">Все зоны</strong><small class="an-orientation">Север вверх · км</small></div>
       <div class="an-zoom"><button type="button" aria-label="Приблизить" data-nav="in">+</button><button type="button" aria-label="Отдалить" data-nav="out">−</button></div>
       <button type="button" data-nav="all" class="an-btn">Обзор</button></div>
+     ${isDefault?'<button class="an-btn dt-open" type="button">Тихорецк · Маршруты, зоны и аэродром</button>':''}
      ${bar}
      ${toolsBar}
      ${followUI}
@@ -145,7 +147,7 @@ export function mountAero(main,esc){
      <div class="an-detail"></div>
     </section>
     <details class="an-help"><summary>Как читать схему</summary>
-     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. В верхней строке подписи показаны номер зоны и высота выхода, в средней — азимут и дальность центра, в нижней — граничные азимуты. Для зоны №2 задан контур по пяти координатам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Для совмещения со снимками контуры пересчитаны в Web Mercator. Между вершинами расстояние меняется.</p>
+     <p>Азимуты отсчитаны от истинного севера по часовой стрелке. В верхней строке подписи показаны номер зоны и высота выхода, в средней — азимут и дальность центра, в нижней — граничные азимуты. В основной схеме зоны №1–9 заданы по вершинам, №10 и 11 — радиусами. Азимуты и дальности вычислены от КТА. Для многоугольников указаны крайние значения по вершинам. Стороны прямые в азимутальной равнопромежуточной проекции с центром в указанной точке. Для совмещения со снимками контуры пересчитаны в Web Mercator. Между вершинами расстояние меняется.</p>
      <p>Трассы выделены оранжевым, железные дороги чёрно-белым, реки синим. Кнопки над картой переключают каждый слой отдельно. При увеличении видны второстепенные дороги, ручьи и боковые пути. Данные OpenStreetMap могут быть неполными. Слои района сохраняются вместе с базовыми снимками и не зависят от положения устройства.</p>
      <p>Нажмите название схемы над картой, чтобы увидеть пару точек и их дуги. Повторное нажатие покажет все три схемы. Нажмите точку на карте для увеличения, затем название схемы для возврата к паре.</p>
      <p>Нажмите по свободному месту для замера. Двигайте карту пальцем и меняйте масштаб двумя пальцами. «Обзор» возвращает все зоны.</p>
@@ -161,6 +163,16 @@ export function mountAero(main,esc){
   const map=chart(el('canvas'),p,select,measure,sub.signal,
    status=>layers?.status(status),(url,on,info)=>layers?.move(url,on,info),openTurn);
   const site=!!map.field.length;
+  if(isDefault)catalog(el('.dt-open'),s=>{
+   if(!s||s.tab===1)select(list.find(z=>z.id===s?.id)||null);
+   else if(s.tab===3)focus(s.side);
+   else{
+    select(null);map.district(s);el('.an-title').textContent=s.title;
+    out.innerHTML=s.tab===0?'<b>'+s.title+' · '+(s.side?'270°':'090°')+'</b><small>'+s.list.map(v=>v.name).join(' → ')+'</small>':
+      '<b>'+s.title+'</b><small>'+s.list.map(v=>v.name).join(' · ')+'</small>';
+   }
+   toBoard();
+  },sub.signal);
   el('.an-turn-slot').innerHTML=turnCard(map.turns);
   el('.an-town-slot').innerHTML=townSearch(map.spots,site);
   const turnState=bindApproaches(body,map,openTurn);
@@ -190,7 +202,7 @@ export function mountAero(main,esc){
   function measure(r,point){
    reset.hidden=!point;
    out.innerHTML=point?`<b>Замер · ${az(r.az)} · ${num(r.km,2)} км</b><small>${coord(point,5)}</small>`:
-    `<b>Центр · WGS 84</b><small>${coord(p.center,7)}</small>`;
+    `<b>${site?'КТА':'Центр'} · WGS 84</b><small>${coord(p.center,7)}</small>`;
   }
   reset.onclick=()=>{map.clearPin();measure()};
   el('[data-nav="in"]').onclick=()=>map.zoom(1.5);
@@ -208,22 +220,23 @@ export function mountAero(main,esc){
    for(const btn of main.querySelectorAll('[data-zone]'))btn.setAttribute('aria-pressed',String(+btn.dataset.zone===z?.id));
    if(!z){
     detail.innerHTML=`<p class="an-note">Выберите номер или нажмите на зону. Для замера нажмите по свободному месту карты.</p>
-     <table class="an-zone-table"><thead><tr><th>№</th><th>Выход</th><th>Центр · Аз / D</th><th>Границы</th></tr></thead><tbody>
+     <table class="an-zone-table"><thead><tr><th>№</th><th>Выход</th><th>Центр · Аз / D</th><th>Границы${isDefault?' / Н':''}</th></tr></thead><tbody>
      ${list.map(t=>`<tr><td>${t.id}${t.approxCut?'*':''}</td><td>${t.exitM!=null?t.exitM+' м':'—'}</td>
-      <td>${t.target?az(t.target[0])+' / '+t.target[1]+' км':'—'}</td>
-      <td>${t.az.map(az).join('–')}<small>${t.km.join('–')} км</small></td></tr>`).join('')}</tbody></table>
+      <td>${t.target?az(t.target[0])+' / '+num(t.target[1])+' км':'—'}</td>
+      <td>${t.radius?'R '+t.radius+' км':t.az.map(az).join('–')}<small>${t.minM!=null?t.minM+'–'+t.maxM+' м':t.km.join('–')+' км'}</small></td></tr>`).join('')}</tbody></table>
      ${list.some(t=>t.approxCut)?'<p class="an-warn">* Срез угла обозначен приблизительно.</p>':''}`;
     return;
    }
    const center=z.target?geographic(p.center,polar(...z.target)):null;
-   detail.innerHTML=`<div class="an-pair"><div>А истинный<b>${z.az.map(az).join(' – ')}</b></div><div>Дальность<b>${z.km.join('–')} км</b></div></div>
-    ${z.target||z.exitM!=null?`<div class="an-pair an-heights"><div>Центр · Аз / D<b>${z.target?az(z.target[0])+' / '+z.target[1]+' км':'—'}</b></div><div>Высота выхода<b>${z.exitM!=null?z.exitM+' м':'—'}</b></div></div>`:''}
+   detail.innerHTML=`${z.radius?'<p>Круг · R '+z.radius+' км</p>':'<div class="an-pair"><div>А истинный<b>'+z.az.map(az).join(' – ')+'</b></div><div>Дальность<b>'+z.km.map(x=>num(x)).join('–')+' км</b></div></div>'}
+    ${z.minM!=null?'<p class="an-note">Н мин–макс · '+z.minM+'–'+z.maxM+' м</p>':''}
+    ${z.target||z.exitM!=null?`<div class="an-pair an-heights"><div>Центр · Аз / D<b>${z.target?az(z.target[0])+' / '+num(z.target[1])+' км':'—'}</b></div><div>Высота выхода<b>${z.exitM!=null?z.exitM+' м':'—'}</b></div></div>`:''}
     ${center?`<p class="an-note">Центр · ${coord(center,6)}</p>`:''}
     ${z.vertices?'<p class="an-note">Контур по заданным вершинам. Подписаны заданные границы.</p>':''}
     ${z.approxCut?'<p class="an-warn">Пунктир обозначает приблизительный срез угла.</p>':''}`;
   }
   el('.an-key').hidden=!list.some(z=>z.target);
-  if(site)openTurn();else select(null);
+  if(site&&!isDefault)openTurn();else select(null);
   position=positionPanel(body,p,map,sub.signal,()=>select(null));
   layers.start();
  }

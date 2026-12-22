@@ -1,5 +1,5 @@
 {
-  "revision": "r29",
+  "revision": "r30",
   "files": [
     "aero-aircraft.js",
     "aero-annotations.js",
@@ -194,6 +194,8 @@
     "data/figures.json",
     "data/nav.json",
     "data/pages.json",
+    "district.css",
+    "district.js",
     "files.json",
     "guides.js",
     "index.html",
