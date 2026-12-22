@@ -286,3 +286,15 @@ dialog.an-alts{width:min(94vw,480px);max-width:94vw;max-height:88dvh;overflow:au
 .an-alts article div small{width:100%;color:#dbebf7;font-size:clamp(11px,3.3vw,13px)}
 .an-alts button:active{background:#175853}
 @media(max-width:365px){.an-routes button{font-size:11px;padding-inline:1px}}
+.an-north{position:absolute;top:5px;left:4px;width:46px;height:46px;border:0;border-radius:50%;background:transparent;cursor:pointer;touch-action:manipulation}
+.an-north:focus-visible{outline:2px solid #84fff1}
+.an-alts article .alt-actions{display:grid;grid-template-columns:1.55fr 1fr;border:0;padding:0;gap:8px}
+.an-alts .alt-direct,.an-destination .an-dest-route{background:#104346;color:#87ffec;border:1px solid #4fbaa9}
+.an-destination{display:flex;gap:5px;padding:0 10px 6px;background:#0e1c29;align-items:stretch}
+.an-destination button{min-height:42px;font:700 13px/1.3 system-ui,sans-serif;touch-action:manipulation;border:1px solid #416176;border-radius:10px;background:#122a3b;color:#e3eff9;padding:5px 10px}
+.an-destination .an-dest-name{flex:1;min-width:0;padding:2px 3px;text-align:left;background:transparent;border:none}
+.an-destination b,.an-destination small{display:block;color:#ffda99;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.an-destination small{color:#cde4f3;font-size:11px}
+.an-destination .an-dest-close{font-size:20px;min-width:40px;padding:0}
+@media(max-width:440px){.an-destination{padding-inline:6px;gap:4px}.an-destination button{font-size:12px;padding:3px 6px}}
+@media(max-height:500px) and (orientation:landscape){.an-destination button{min-height:34px}}

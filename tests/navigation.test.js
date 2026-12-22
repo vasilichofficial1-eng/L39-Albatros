@@ -1,3 +1,5 @@
+import {axesFor,courseLabel} from '../aero-diversion.js';
+import {WGS84} from '../lib/geodesic-2.2.js';
 import {alternates} from '../aero-alternates.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -130,10 +132,13 @@ test('Карта на телефоне и компьютере, привязка
  stub(t,'ResizeObserver',class{constructor(fn){resize=fn}observe(){}disconnect(){}});
  stub(t,'window',Object.assign(new EventTarget(),{devicePixelRatio:2}));
  let w=355,h=465;
- const labels=[],cards=[],anchors=[],rotations=[],segments=[];
+ const labels=[],cards=[],anchors=[],rotations=[],segments=[],directLines=[];
  const ctx=new Proxy({measureText:s=>({width:s.length*6}),fillText:(...args)=>labels.push(args),roundRect:(...args)=>cards.push(args),
   beginPath(){this.path=[]},moveTo(x,y){this.path.push([x,y])},lineTo(x,y){this.path.push([x,y])},
-  stroke(){if(this.strokeStyle==='#c6ff61')segments.push(this.path)},
+  stroke(){
+   if(this.strokeStyle==='#c6ff61')segments.push(this.path);
+   if(this.strokeStyle==='#6bfce0')directLines.push(this.path);
+  },
   translate:(...args)=>anchors.push(args),rotate:r=>rotations.push(r)}, {get:(o,k)=>o[k]||noop});
  const canvas=Object.assign(new EventTarget(),{getContext:()=>ctx,getBoundingClientRect:()=>({width:w,height:h,left:0,top:0})});
  const taps=[];
@@ -208,9 +213,40 @@ test('Карта на телефоне и компьютере, привязка
  for(const a of alternates){
   chartUI.alternate(a);labels.length=0;paint();
   assert(labels.some(([v])=>v===a.name));
+  for(const s of a.sides)assert(labels.some(([v])=>v===courseLabel(s.course)));
+  assert(labels.some(([v])=>String(v).startsWith('Круг ')));
   for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX:w/2,clientY:h/2,button:0,pointerId:1}));
   assert.equal(clicked,a);
  }
+ // The direct line is an overlay, independent of the four training routes.
+ let ready;
+ chartUI.onAlternate(noop,(a,kind,live)=>ready=live);
+ const frame=()=>{directLines.length=0;labels.length=0;paint();return directLines.slice()};
+ const target=alternates[0];
+ chartUI.alternate(target,'device');
+ assert(!ready);assert.equal(frame().length,0);
+ const fix={...example(0),time:Date.now(),demo:false,accuracy:4};
+ chartUI.update(fix,[]);
+ assert(ready);
+ const [first]=frame();
+ assert.equal(first.length,2);
+ for(const [x,y] of first)assert(x>0&&x<w&&y>0&&y<h);
+ chartUI.update({...fix,xy:[20,10]},[]);
+ const [moved]=frame();
+ assert.notDeepEqual(moved[0],first[0]);
+ assert.deepEqual(moved[1],first[1]);
+ chartUI.routes(quickRoutes('sv'));assert.deepEqual(frame()[0],moved);
+ chartUI.routes(null);assert.deepEqual(frame()[0],moved);
+ for(const f of [null,{...fix,time:Date.now()-6000},{...fix,accuracy:101},example(0)]){
+  chartUI.update(f,[]);assert.equal(frame().length,0);assert(!ready);
+ }
+ chartUI.update(fix,[]);assert.equal(frame().length,1);
+ chartUI.history([{lat:45,lon:40},{lat:45.1,lon:40.1}]);assert.equal(frame().length,0);
+ chartUI.history(null);assert.equal(frame().length,1);
+ chartUI.alternate(null);assert.equal(frame().length,0);
+ chartUI.alternate(target,'demo');assert.equal(frame().length,0);
+ chartUI.update(example(0),[]);assert.equal(frame().length,1);
+ chartUI.alternate(null);chartUI.update(null,[]);
  chartUI.select(null);chartUI.lock(true,true);
  for(const course of [90,180,270,359.99,0]){
   const pos={...example(2),course};
@@ -229,6 +265,24 @@ test('Карта на телефоне и компьютере, привязка
  close(anchors[0][0],w/2+40);close(anchors[0][1],h/2);
  chartUI.lock(true,true);anchors.length=0;paint();
  assert.deepEqual(anchors[0],[w/2,h/2]);assert.equal(mode.rotating,true);
+ const gesture=(type,id,x,y,shift=false)=>canvas.dispatchEvent(Object.assign(new Event('pointer'+type),
+   {clientX:x,clientY:y,button:0,pointerId:id,shiftKey:shift}));
+ // A pure pinch retains follow. Rotation around an off-centre anchor releases it
+ // and preserves the same world location between the two fingers.
+ const mx=w/2,my=h/2;
+ gesture('down',1,mx-60,my);gesture('down',2,mx+60,my);
+ gesture('move',2,mx+70,my);gesture('move',1,mx-70,my);
+ assert.equal(mode.follow,true);
+ gesture('up',1,mx-70,my);gesture('up',2,mx+70,my);
+ gesture('down',1,mx-30,my);gesture('down',2,mx+90,my);
+ gesture('move',2,mx+30,my+60);gesture('move',1,mx+30,my-60);
+ gesture('up',1,mx+30,my-60);gesture('up',2,mx+30,my+60);
+ assert(!mode.follow);close(mode.frozen,10);
+ anchors.length=0;paint();close(anchors[0][0],mx+30);close(anchors[0][1],my-30);
+ chartUI.north();assert.equal(mode.frozen,0);
+ gesture('down',4,mx,my,true);gesture('move',4,mx+80,my,true);gesture('up',4,mx+80,my,true);
+ close(mode.frozen,320);
+ chartUI.lock(true,true);assert.equal(mode.rotating,true);assert.equal(mode.frozen,0);
  chartUI.update(null,[]);anchors.length=0;paint();
  assert.equal(anchors.length,1);
  const points=[-3,-2,1,3].map((d,i)=>({lat:data.center[0]+d*.016,lon:data.center[1]+d*.03,gap:i===2}));
@@ -274,4 +328,19 @@ test('Тихорецк · параметры таблиц, обе стороны
   close((360+g.azi1)%360,[308,353,49,55][i]);
   close(g.s12,[18,25,38,12][i]*1000,.001);
  });
+});
+
+test('Оси запасных начинаются у порогов и идут на 25 км против истинного посадочного курса',()=>{
+ for(const a of alternates){
+  const axes=axesFor(a);
+  assert.equal(axes.length,2);
+  for(const [i,{course,circuit,path}] of axes.entries()){
+   assert.equal(course,a.sides[i].course);
+   assert(circuit);
+   const source=a.sides[i].threshold||alternates.find(f=>f!==a&&f.name.startsWith('Котельниково')).sides[0].threshold;
+   const g=WGS84.Inverse(...source.coord,...path.at(-1));
+   close(WGS84.Inverse(...source.coord,...path[0]).s12,0);
+   close(g.s12,25000);close((g.azi1+360)%360,(course+180)%360);
+  }
+ }
 });

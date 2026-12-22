@@ -62,12 +62,12 @@ export const alternates=[
   side(128.9,600,'правый',8.8,8.7,'473844.5 430434.0',57,standard,
    beacon('УЧ',475.5,'474017.7 430142.8'),beacon('У',963,'473922.5 430323.8')),
   side(308.9,600,null,8.5,9)
- ],'В таблицах 120 и 300 указаны разные КТА. Для каждого варианта показана своя точка.'),
+ ],'В таблицах 120 и 300 указаны разные КТА. Маршрут ведёт к КТА выбранной таблицы. Для оси взяты оба порога из таблиц 120 и 300.'),
  airfield('Котельниково 300',9,'473737.8 430628.5',65,7,39,37,'473837.5 430515.6',[
   side(308.9,600,'левый',8.5,9,'473712.3 430714.7',60,standard,
    beacon('ЦЛ',475.5,'473548.2 430949.1'),beacon('Ц',963,'473651.6 430752.8')),
   side(128.9,600,null,8.8,8.7)
- ],'В таблицах 120 и 300 указаны разные КТА. Для каждого варианта показана своя точка.'),
+ ],'В таблицах 120 и 300 указаны разные КТА. Маршрут ведёт к КТА выбранной таблицы. Для оси взяты оба порога из таблиц 120 и 300.'),
  airfield('Ейск',7,'464048.1 381313.0',22,6,31,29,'464100.0 381222.7',[
   side(82.7,400,'левый',10,4,'464041.0 381151.4',22,standard,
    beacon('ЖТ',687,'464015.7 380742.6')),
@@ -81,7 +81,9 @@ const angle=x=>num(x)+'°';
 const row=(key,value,p)=>`<div><span>${key}</span><b>${value}</b>${p?'<small>'+p.label+'</small>':''}</div>`;
 const radio=(key,p)=>row(key,p?p.call+' · '+num(p.freq)+' кГц':'—',p);
 export function alternateCard(a){
- return `<button type="button" class="alt-locate">Показать КТА на карте</button>
+ return `<div class="alt-actions"><button type="button" class="alt-locate">Показать КТА на карте</button>
+  <button type="button" class="alt-direct">Маршрут</button></div>
+  <small>Прямая от текущей позиции до КТА. Ось продлена на 25 км от каждого порога. Стрелки указывают направление посадки.</small>
   ${a.note?'<p>'+a.note+'</p>':''}
   ${row('КТА · Набс',a.height+' м',a.kta)}
   ${row('ΔМ · ШПМ','+'+angle(a.decl)+' · '+num(a.width)+' км')}
@@ -109,7 +111,8 @@ export function bindAlternates(stage,locate,signal){
   d.querySelector('h2').textContent=a?.name||'Запасные аэродромы';
   if(a){
    body.innerHTML=alternateCard(a);
-   body.querySelector('.alt-locate').onclick=()=>{d.close();locate(a)};
+   body.querySelector('.alt-locate').onclick=()=>{d.close();locate(a,false)};
+   body.querySelector('.alt-direct').onclick=()=>{d.close();locate(a,true)};
   }else{
    body.innerHTML=alternates.map(f=>`<button type="button" class="alt-item">${f.name}<small>${f.sides.map(s=>angle(s.course)).join(' / ')}</small></button>`).join('');
    body.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>show(alternates[i]));

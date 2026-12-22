@@ -19,7 +19,7 @@ export const positionUI=`<div class="an-pos">
  <small class="an-awake" hidden></small>
  ${journalUI}
 </div>`;
-export const deviceUI='<div class="an-signal" hidden></div>';
+export const deviceUI='<button class="an-north" type="button" aria-label="Север вверх" title="Север вверх · Shift и перетаскивание для поворота"></button><div class="an-signal" hidden></div>';
 export const followUI=`<div class="an-map-actions">
  <button type="button" class="an-expand" data-nav="expand" aria-label="На весь экран" aria-pressed="false">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -60,7 +60,7 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  map.onMode(m=>{
   follow=m.follow;trackUp=m.trackUp;
   press(loc,follow);
-  const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':m.frozen?'Обзор · поворот сохранён':'Север вверх · км';
+  const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':m.frozen?'Вверх '+bearing(m.frozen)+' · вручную':'Север вверх · км';
   if(modeText.textContent!==title)modeText.textContent=title;
  });
  function updateBadge(){
@@ -249,5 +249,9 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  signal.addEventListener('abort',()=>stop(),{once:true});
  log.paint();
  if(auto.checked)start();
- return {stop,closeReview:()=>log.closeReview(false)};
+ return {stop,closeReview:()=>log.closeReview(false),routeSource(){
+  if(active==='demo')return 'demo';
+  if(active!=='device')start(false);
+  return 'device';
+ }};
 }

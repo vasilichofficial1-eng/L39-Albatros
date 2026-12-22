@@ -10,7 +10,7 @@ const {files,revision}=JSON.parse(read('files.json'));
 const scope='https://example.org/L39-Albatros/';
 const prefix='albatros:'+scope+':';
 
-for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12','r13','r14','r15','r16','r17','r18','r19','r20','r21','r22','r23','r24','r25','r26','r27','r28','r29','r30','r31','r32','r33'])for(const saved of ['r13','r14','r15','r16','r17','r18','r19','r20','r21','r22','r23','r24','r25','r26','r27','r28','r29','r30','r31','r32','r33'].includes(prior)?[true,false,'nav']:[true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved==='nav'?'только навигатор':saved?'есть':'удалена'),async()=>{
+for(const prior of ['r4','r5','r6','r7','r8','r9','r10','r11','r12','r13','r14','r15','r16','r17','r18','r19','r20','r21','r22','r23','r24','r25','r26','r27','r28','r29','r30','r31','r32','r33','r34'])for(const saved of ['r13','r14','r15','r16','r17','r18','r19','r20','r21','r22','r23','r24','r25','r26','r27','r28','r29','r30','r31','r32','r33','r34'].includes(prior)?[true,false,'nav']:[true,false])test('Переход с '+prior+', офлайн-копия книг '+(saved==='nav'?'только навигатор':saved?'есть':'удалена'),async()=>{
  const events={},storage=new Map(),old=prefix+prior,current=prefix+revision;
  const caches={
   keys:async()=>[...storage.keys()],

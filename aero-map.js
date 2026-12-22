@@ -1,6 +1,7 @@
+import {axesFor,drawAxes,guardLine,airportLabel} from './aero-diversion.js';
 import {alternates} from './aero-alternates.js';
 import {prepareRoutes,drawRoutes,courseLabels,fromBeacon,routeLayers} from './aero-routes.js';
-import {outline,inOutline,polar,radial,geographic,project} from './aero-geo.js';
+import {outline,inOutline,polar,radial,geographic,project,norm,limits} from './aero-geo.js';
 import {makeField,projection,drawField,sameField,googleLink} from './aero-field.js';
 import {satellite} from './aero-satellite.js';
 import {townBoundaries} from './aero-boundaries.js';
@@ -57,7 +58,22 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  let trackUp=true,notifyMode=()=>{},flightRect=null;
  const rings=new Map(),rays=new Map();
  const airports=site?alternates.map(a=>({a,xy:view.toMap(a.kta.coord)})):[];
- let openAirport=null,airportHits=[],selectedAirport=null;
+ let openAirport=null,airportHits=[],selectedAirport=null,routeSource='',routeUI=()=>{};
+ let airportAxes=[],lastState='',waitingFit=false;
+ function routeFix(){
+  if(!selectedAirport||!routeSource||archive||!fix)return null;
+  if(routeSource==='demo')return fix.demo?fix:null;
+  if(fix.demo||!Number.isFinite(fix.time)||Date.now()-fix.time>limits.age||
+     !Number.isFinite(fix.accuracy)||fix.accuracy>limits.accuracy)return null;
+  return fix;
+ }
+ function syncAirport(){
+  const ready=!!routeFix();
+  const state=[selectedAirport?.a.name,routeSource,ready,!!archive].join('/');
+  if(state===lastState)return;
+  lastState=state;
+  routeUI(archive?null:selectedAirport?.a,routeSource,ready);
+ }
  const spots=placesFor(view,shapes,site);
  const up=()=>frozen||orientation(fix,follow,trackUp);
  const world=point=>camera(w,h,center,scale,up()).world(point);
@@ -73,10 +89,19 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  function fit(mode){
   selectedTick=null;fitMode=mode;follow=false;frozen=0;center=home;scale=base;freeView=true;
   if(mode!=='town')town=null;
-  if(mode!=='alternate')selectedAirport=null;
-  if(selectedAirport){
-   center=selectedAirport.xy;scale=Math.max(base,Math.min(w,h)/12);
+  if(mode==='direct'||mode==='alternate'){
+   const f=mode==='direct'?routeFix():null;
+   const pts=airportAxes.flatMap(s=>[s.path[0],s.path.at(-1)]);
+   pts.push(selectedAirport.xy);
+   if(f)pts.push(f.xy);
+   const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
+   if(f)center=[(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2];
+   else center=selectedAirport.xy;
+   const spans=[xs,ys].map((v,i)=>2*Math.max(1,...v.map(x=>Math.abs(center[i]-x))));
+   scale=Math.min(Math.max(60,w-126)/spans[0],Math.max(60,h-150)/spans[1],50);
+   freeView=mode!=='direct';
   }
+  if(mode!=='direct')waitingFit=false;
   notifyMode({follow,trackUp,rotating:false});
   if(mode==='district'&&district){
    const pts=district.bounds.map(view.toMap);
@@ -167,7 +192,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   stroke();
  }
  function paint(){
-  raf=0;marks=[];
+  raf=0;marks=[];syncAirport();
   ctx.clearRect(0,0,w,h);ctx.lineJoin='round';ctx.lineCap='round';
   const angle=up(),{screen}=camera(w,h,center,scale,angle);
   const o=screen(origin),[x,y]=o;
@@ -231,10 +256,30 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const aircraft=fix&&!archive?screen(fix.xy):null;
   const visibleFix=aircraft&&aircraft[0]>=0&&aircraft[1]>=0&&aircraft[0]<=w&&aircraft[1]<=h;
   if(rows.length&&scale<19)reserved.push([x-18,y-7,36,14]);
+  const destination=archive?null:selectedAirport;
+  const live=routeFix();
+  if(destination){
+   reserved.push([0,0,52,54],[w-60,h-110,60,110],[0,h-40,120,40]);
+   for(const axis of airportAxes)guardLine(screen(axis.path[0]),screen(axis.path.at(-1)),w,h,reserved);
+  }
+  if(live){
+   const segment=[screen(live.xy),screen(destination.xy)];
+   guardLine(...segment,w,h,reserved);
+   line(segment,'#041728',6);line(segment,'#6bfce0',3);
+  }
   flightRect=null;
   if(visibleFix){
    const [u,v]=aircraft;
    flightRect=panelBox(fix,aircraft,w,h,shapes.map(s=>screen(s.mid)));
+   if(live){
+    // Put the data panel on the clear side of the line, including near screen edges.
+    const [left,top,bw,bh]=flightRect;
+    const cx=Math.max(4,Math.min(w-bw-4,u-bw/2));
+    const candidates=[[left,top],[u+29,top],[u-29-bw,top],[cx,v+32],[cx,v-32-bh]];
+    const clear=candidates.find(([a,b])=>a>=4&&b>=4&&a+bw<w&&b+bh<h&&
+     !reserved.some(([x,y,r,d])=>a<x+r&&a+bw>x&&b<y+d&&b+bh>y));
+    if(clear)flightRect=[...clear,bw,bh];
+   }
    reserved.push([u-25,v-25,50,50],flightRect);
   }
   reserved.push([x-20,y+16,40,18]);
@@ -254,22 +299,30 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    reserved.push([u-35,v-32,46,19]);
   }
   airportHits=[];
-  if(openAirport)for(const {a,xy} of airports){
+  if(openAirport)for(const {a,xy} of destination?[destination,...airports.filter(item=>item!==destination)]:airports){
+   if(destination&&a!==destination.a&&d2(xy,destination.xy)*scale<34)continue;
    const pt=screen(xy),[u,v]=pt;
    if(u<0||u>w||v<0||v>h)continue;
-   const color=a===selectedAirport?.a?'#ffcd79':'#d4f1ff';
+   const color=a===destination?.a?'#ffcd79':'#d4f1ff';
    circle(pt,8,color,'#081725',2);
    line([[u-4,v],[u+4,v]],color,2);
    line([[u,v-4],[u,v+4]],color,2);
-   const width=Math.ceil(a.name.length*8.5+14),cx=Math.max(width/2,Math.min(w-width/2,u));
-   const cy=v<32?v+22:v-22,rect=[cx-width/2,cy-10,width,20];
+   const width=Math.ceil(a.name.length*8.5+14);
+   const [cx,cy]=airportLabel(pt,width,w,h,reserved);
+   const rect=[cx-width/2,cy-10,width,20];
    const draw=!airportHits.some(t=>t.rect&&Math.abs(t.rect[1]-rect[1])<21&&Math.abs(t.pos[0]-u)<width);
    if(draw){text(a.name,[cx,cy],color,13,750);reserved.push(rect)}
    reserved.push([u-12,v-12,24,24]);
    airportHits.push({a,pos:pt,rect:draw?rect:null});
   }
+  if(destination){
+   drawAxes(airportAxes,screen,w,h,line,text,reserved);
+   // Preserve the target above the runway even where the sheet lists KTA at a threshold.
+   const pt=screen(destination.xy);
+   circle(pt,7,'#ffcd79','#081725',2);circle(pt,2,null,'#ffcd79');
+  }
   const courses=courseMap?courseLabels(courseMap,screen,w,h,reserved):[];
-  const labels=annotate(ctx,shapes,screen,w,h,highlight,reserved,circle,text,courseMap,courses);
+  const labels=annotate(ctx,destination&&scale<1.6&&!highlight?[]:shapes,screen,w,h,highlight,reserved,circle,text,courseMap,courses);
   marks=labels.marks;
   let blocked=labels.taken;
   tickHits=[];
@@ -300,20 +353,33 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   line([[14,h-19],[14,h-14],[14+bar,h-14],[14+bar,h-19]],'#bad1df',1.5);
   text(grid>=1?grid+' км':Math.round(grid*1000)+' м',[14,h-27],'#bed0de',11,600,'left');
  }
+ function boundedZoom(value){
+  const min=selectedAirport?Math.min(.85*base,Math.min(w,h)/2400):.85*base;
+  return Math.max(min,Math.min(Math.max(64*base,500),value));
+ }
  function zoom(factor,at=[w/2,h/2]){
   if(follow)at=[w/2,h/2];
   const before=world(at);
-  scale=Math.max(.85*base,Math.min(Math.max(64*base,500),scale*factor));
+  scale=boundedZoom(scale*factor);
   const after=world(at);
   center=center.map((v,i)=>v+before[i]-after[i]);
   fitMode='';render();
+ }
+ let twist=0,rotating=false,mouseRotate=false;
+ const angleOf=([a,b])=>Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+ function rotate(degrees){
+  frozen=norm(up()-degrees);
+  follow=false;fitMode='';waitingFit=false;mode();render();
  }
  const xy=e=>{const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),xy(e))},{passive:false,signal});
  canvas.addEventListener('pointerdown',e=>{
   if(e.button!==0)return;
   canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId,xy(e));drag=pointers.size===1?xy(e):null;
+  pointers.set(e.pointerId,xy(e));
+  mouseRotate=pointers.size===1&&e.shiftKey;
+  drag=pointers.size===1&&!mouseRotate?xy(e):null;
+  twist=0;rotating=false;
  },{signal});
  canvas.addEventListener('pointermove',e=>{
   if(!pointers.has(e.pointerId))return;
@@ -322,9 +388,21 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   const curr=[...pointers.values()];
   if(drag&&d2(drag,point)<4)return;
   const from=drag|| (prev.length>1?mid(...prev):prev[0]),to=curr.length>1?mid(...curr):curr[0];
+  if(mouseRotate&&curr.length===1){rotate((to[0]-from[0])*.5);return}
   if(curr.length>1){
-   zoom(d2(...curr)/Math.max(1,d2(...prev)),from);
-   if(follow)return;
+   if(curr.length!==2)return;
+   const span=d2(...prev),next=d2(...curr);
+   if(span<8||next<8)return;
+   twist+=norm(angleOf(curr)-angleOf(prev)+180)-180;
+   // Ignore small angular jitter during a pinch. A deliberate twist releases follow.
+   const anchor=world(from);
+   if(!rotating&&Math.abs(twist)>=3)rotating=true;
+   if(rotating){rotate(twist);twist=0}
+   if(follow){zoom(next/span);return}
+   scale=boundedZoom(scale*next/span);
+   const after=world(to);
+   center=center.map((v,i)=>v+anchor[i]-after[i]);
+   fitMode='';waitingFit=false;render();return;
   }
   drag=null;
   if(follow){
@@ -373,11 +451,20 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    }
    active=-1;highlight=null;pin=null;fit('turns');return true;
   },
-  onAlternate(fn){openAirport=fn;render()},
-  alternate(a){
-   selectedAirport=airports.find(item=>item.a===a);
-   if(selectedAirport){highlight=null;pin=null;active=-1;fit('alternate')}
+  onAlternate(fn,ui=()=>{}){openAirport=fn;routeUI=ui;lastState='';syncAirport();render()},
+  alternate(a,source=''){
+   selectedAirport=airports.find(item=>item.a===a)||null;
+   routeSource=selectedAirport?source:'';
+   airportAxes=selectedAirport?axesFor(a,view.toMap):[];
+   waitingFit=!!source&&!routeFix();
+   syncAirport();
+   if(selectedAirport){
+    highlight=null;pin=null;active=-1;
+    fit(source?'direct':'alternate');
+   }else fit('all');
   },
+  frameAirport(){if(selectedAirport)fit('alternate')},
+  north(){rotate(up())},
   place(item){town=item;overlays.towns=true;active=-1;highlight=null;pin=null;fit('town')},
   field:rows,start(){towns?.load();terrain?.load();bg?.start()},retry(){towns?.load();terrain?.load();bg?.retry()},
   routes(s){
@@ -407,7 +494,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   seek(index){
    if(!archive?.points[index])return;
    cursor=index;
-   const p=archive.points[index],[u,v]=camera(w,h,center,scale).screen(p);
+   const p=archive.points[index],[u,v]=camera(w,h,center,scale,up()).screen(p);
    if(u<16||u>w-16||v<16||v>h-16){center=p;fitMode=''}
    render();
   },
@@ -421,7 +508,11 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   update(f,points){
    fix=f?{...f,xy:view.fromRadial(f.xy)}:null;
    track=points.map(trackPoint);
-   if(follow&&fix)center=fix.xy;mode();render();
+   if(waitingFit&&fitMode==='direct'&&routeFix()){
+    waitingFit=false;fit('direct');
+   }
+   if(follow&&fix)center=fix.xy;
+   syncAirport();mode();render();
   }
  };
 }
