@@ -184,6 +184,14 @@ test('Карта на телефоне и компьютере, привязка
    assert.deepEqual(taps.pop(),[[group],group.ids[0]]);
   }
  }
+ chartUI.approach(groupFor(3));labels.length=0;paint();
+ const checks=labels.filter(([s])=>/^\d+°\/\d+$/.test(s));
+ assert.equal(checks.length,14);
+ const [,tx,ty]=checks.find(([s])=>s==='307°/10');
+ for(const type of ['pointerdown','pointerup'])canvas.dispatchEvent(Object.assign(new Event(type),{clientX:tx,clientY:ty,button:0,pointerId:1}));
+ labels.length=0;paint();assert(labels.some(([s])=>s==='РСБН  А 307° · Д 10 км'));
+ chartUI.approach(groupFor(1));labels.length=0;paint();
+ assert(!labels.some(([s])=>s==='РСБН  А 307° · Д 10 км'||/^\d+°\/\d+$/.test(s)));
  chartUI.approach(turnGroups);labels.length=0;paint();
  assert.equal(labels.filter(([v])=>/^Т[1-6]$/.test(v)).length,4);
  assert(labels.some(([v])=>/^\d+([.]\d+)?$/.test(v)),'Сетка расстояний');

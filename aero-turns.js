@@ -1,5 +1,6 @@
 import {WGS84} from './lib/geodesic-2.2.js';
 import {direct,fieldCenter,landings,projection} from './aero-field.js';
+import {field} from './district.js';
 import {norm} from './aero-geo.js';
 
 // User-supplied reference geometry only. No wind, roll-in, descent,
@@ -75,6 +76,10 @@ export function makeTurns(){
 export function ring15(){
  return Array.from({length:360},(_,a)=>direct(fieldCenter,a,15000));
 }
+// The two printed rows (ПК 270 / ПК 90) traverse the same marks in reverse.
+// These polar observations are independent of the calculated T3/T4 geometry.
+const checks=[[287,20],[289,18],[292,16],[295,14],[300,12],[307,10],[319,8],
+ [41,8],[53,10],[60,12],[65,14],[68,16],[71,18],[73,20]];
 export function overlay(view=projection(fieldCenter)){
  const toMap=view.toMap;
  const paths=makeTurns().map(t=>({
@@ -86,5 +91,6 @@ export function overlay(view=projection(fieldCenter)){
  const links=[[3,4],[2,0],[1,0]].map(([from,to])=>({
   from,to,points:segment(node(from),node(to)).map(toMap)
  }));
- return {paths,links,ring:ring15().map(toMap)};
+ const checks180=checks.map(([az,km])=>({az,km,xy:toMap(direct(field.rsbn,az,km*1000))}));
+ return {paths,links,checks180,ring:ring15().map(toMap)};
 }

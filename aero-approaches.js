@@ -8,11 +8,11 @@ export const turnGroups=[
 export const groupFor=id=>turnGroups.find(g=>g.ids.includes(id));
 
 // Use the same paths for framing, drawing, label placement and hit testing.
-export function selectTurns({paths,links},group=null,id=null){
+export function selectTurns({paths,links,checks180=[]},group=null,id=null){
  const groups=Array.isArray(group)?group:group?[group]:[];
  const include=n=>groups.some(g=>g.ids.includes(n));
  const visible=paths.filter(t=>include(t.id));
- return {groups,paths:visible,focus:visible.find(t=>t.id===id),expanded:true,
+ return {groups,checks180:include(3)?checks180:[],paths:visible,focus:visible.find(t=>t.id===id),expanded:true,
   links:links.filter(l=>include(l.from)&&(l.to===0||include(l.to)))};
 }
 
@@ -39,7 +39,7 @@ export function turnCard(turns){
    ${turnGroups.map(g=>`<div data-scheme-info="${g.key}"><h3>${g.name}</h3>
    ${turns.filter(t=>g.ids.includes(t.id)).map(t=>`<div class="an-turn-row">
     <b>Т${t.id}</b><span>${input(t)}<small>На ${course(t)} · R ${km(t.turn.radius)}</small></span>
-   </div>`).join('')}</div>`).join('')}
+   </div>`).join('')}${g.key==='double'?'<p class="an-note">Засечки ПК 90° / 270° даны от РСБН. Нажмите на метку, чтобы увидеть азимут и дальность.</p>':''}</div>`).join('')}
   </div>
   <p class="an-note">Т1–Т4 касаются оси ВПП. Расчёт для штиля, без учёта ввода и вывода из крена.</p>
   <p class="an-warn">Только для наземного разбора. Не использовать для выполнения захода.</p>
@@ -104,7 +104,7 @@ export function drawRing(ring,screen,scale,w,h,line,text,reserved){
 }
 // Plan the visible segments once so map labels can avoid the same geometry
 // that will be drawn. Avoid reserving an entire diagonal's bounding box.
-export function turnLayout({paths,links,expanded,focus},screen,scale,w,h){
+export function turnLayout({paths,links,expanded,focus,checks180=[]},screen,scale,w,h){
  const detail=expanded||scale>5;
  const visible=paths.map(t=>({
   ...t,points:t.curve.map(screen),leg:t===focus?t.finalLine.map(screen):null
@@ -132,7 +132,9 @@ export function turnLayout({paths,links,expanded,focus},screen,scale,w,h){
    reserve(t.points);if(t.leg)reserve(t.leg);
   }
  }
- return {detail,visible,legs,keepClear};
+ const checks=checks180.map(mark=>({mark,pt:screen(mark.xy)}));
+ for(const {pt:[x,y]} of checks)if(x>=0&&x<w&&y>=0&&y<h)keepClear.push([x-4,y-5,8,10]);
+ return {detail,visible,legs,keepClear,checks,scale};
 }
 export function drawTurns({detail,visible,legs},w,h,line,circle,text,reserved){
  const marked=[];
@@ -167,4 +169,32 @@ export function drawTurns({detail,visible,legs},w,h,line,circle,text,reserved){
   reserved.push([u-15,Math.min(y,v)-10,30,39]);
  }
  return marked;
+}
+
+export function drawChecks({checks,scale},w,h,line,text,reserved,selected){
+ const hits=[],labels=[];
+ const clashes=([x,y,b,d])=>reserved.some(([u,v,r,s])=>x<u+r+2&&u<x+b+2&&y<v+s+2&&v<y+d+2);
+ for(const [i,{pt:[x,y],mark}] of checks.entries()){
+  if(x<0||x>w||y<0||y>h)continue;
+  const [a,b]=checks[Math.max(0,i-1)].pt,[c,d]=checks[Math.min(i+1,checks.length-1)].pt;
+  const n=Math.hypot(d-b,c-a)||1,len=mark===selected?7:scale<7?3:4.5;
+  const u=(b-d)*len/n,v=(c-a)*len/n;
+  const segment=[[x-u,y-v],[x+u,y+v]];
+  line(segment,'#231628',4);line(segment,mark===selected?'#ffe174':'#ffe6f4',2);
+  reserved.push([x-4,y-5,8,10]);
+  hits.push({mark,pt:[x,y]});
+ }
+ for(const hit of hits){
+  const {mark,pt:[x,y]}=hit;
+  if(mark===selected||scale<16)continue;
+  const label=mark.az+'°/'+mark.km;
+  for(const dy of [-16,16,24,-33,34,-50]){
+   const rect=[x-22,y+dy-7,44,14];
+   if(x<24||x>w-24||y+dy<10||y+dy>h-10||clashes(rect))continue;
+   if(Math.abs(dy)>18)line([[x,y+Math.sign(dy)*5],[x,y+dy-Math.sign(dy)*7]],'#ffdaed',1);
+   hit.rect=rect;reserved.push(rect);labels.push([label,[x,y+dy]]);break;
+  }
+ }
+ for(const [s,pos] of labels)text(s,pos,'#ffe6f4',10,700);
+ return hits;
 }

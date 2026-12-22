@@ -48,7 +48,7 @@ test('Наземные ориентиры охватывают девять зо
 test('Камера поворачивает ориентиры вместе с картой, все три слоя независимы',()=>{
  const {screen}=camera(390,600,[3,2],30,72);
  let matrix;const styles=[],strokes=[];
- const ctx=new Proxy({transform(...values){matrix=values},stroke(path){styles.push(this.strokeStyle);strokes.push(path)}},{get:(o,k)=>o[k]??(()=>{})});
+ const ctx=new Proxy({transform(...values){matrix=values},stroke(path){assert(this.globalAlpha>0&&this.globalAlpha<.65);styles.push(this.strokeStyle);strokes.push(path)}},{get:(o,k)=>o[k]??(()=>{})});
  const keys=['river','road','rail'];
  const t={left:0,top:10,span:12,paths:Object.fromEntries(keys.map(k=>[k,k]))};
  for(const key of keys){

@@ -107,9 +107,12 @@ export function drawLandmarks(tiles,ctx,screen,scale,w,h,show){
   ctx.beginPath();ctx.rect(-.4/px,-.4/px,1+.8/px,1+.8/px);ctx.clip();
   function stroke(path,color,width,dash=[]){
    if(!path)return;
-   ctx.lineWidth=width/px;ctx.strokeStyle=color;
+   // Keep the casing quieter than the foreground, including layered rail strokes.
+   ctx.globalAlpha=opacity;
+   ctx.lineWidth=width*.82/px;ctx.strokeStyle=color;
    ctx.setLineDash(dash.map(k=>k/px));ctx.stroke(path);
   }
+  let opacity=.46+size*.12;
   if(show.river){
    if(scale>=9){
     stroke(paths.stream,'#082748bc',2.2+size);
@@ -118,6 +121,7 @@ export function drawLandmarks(tiles,ctx,screen,scale,w,h,show){
    stroke(paths.river,'#06284ce8',2.8+2.7*size);
    stroke(paths.river,'#40baff',1.55+2.1*size);
   }
+  opacity=.42+size*.13;
   if(show.road){
    if(scale>=4){
     stroke(paths.secondary,'#4a250fdd',2.2+size*1.9);
@@ -127,6 +131,7 @@ export function drawLandmarks(tiles,ctx,screen,scale,w,h,show){
    stroke(paths.road,'#ff873a',1.7+2*size);
    if(scale>=18)stroke(paths.road,'#ffda8c',1.05);
   }
+  opacity=.36+size*.12;
   if(show.rail){
    if(scale>=18){
     stroke(paths.siding,'#101322',3);
@@ -137,7 +142,7 @@ export function drawLandmarks(tiles,ctx,screen,scale,w,h,show){
    stroke(paths.rail,'#101322',3.9+size*2.8);
    stroke(paths.rail,'#e6eaf4',2.6+size*2.1);
    stroke(paths.rail,'#101322',2+size*1.5);
-   ctx.lineCap='butt';
+   ctx.lineCap='butt';opacity=.54+size*.09;
    stroke(paths.rail,'#fafaff',2.15+size*1.65,[4+3*size,4+3*size]);
   }
   ctx.restore();

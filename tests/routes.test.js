@@ -14,22 +14,42 @@ test('Истинные азимуты и дальности №14 отсчиты
   assert.ok(Math.abs(p.az-az)<1e-6&&Math.abs(p.km-km)<1e-6);
  }
 });
-test('Общий участок 21/23 и совпадающие линии 11/12 в разных направлениях',()=>{
+const toLL=projection(field.kta).toLL;
+const deg=(a,b)=>Math.abs((a-b+540)%360-180);
+const dist=(a,b)=>WGS84.Inverse(...a,...b).s12;
+test('Предписанные ИПУ, общее начало 21/23 и отдельные цели без разворота',()=>{
  const sv=prepareRoutes(quickRoutes('sv'),project);
- assert.equal(sv.edges.length,8);assert.equal(sv.nodes.length,9);
- assert.equal(sv.edges[0].ipu,37);assert(Math.abs(sv.edges[0].trueAz-37.804)<.001);
+ assert.equal(sv.edges.length,11);assert.equal(sv.nodes.length,9);
+ assert.equal(sv.edges[0].ipu,37);
  assert(sv.edges[0].ticks.every(t=>t.ids.join(',')==='21,23'));
- for(const e of sv.edges.slice(1))assert.equal(e.ipu,Math.round(e.trueAz)%360);
+ assert.deepEqual(sv.nodes.filter(p=>p.target).map(p=>p.name),['Тр. Меклета','Анапский']);
  const a=quickRoutes(11),b=quickRoutes(12);
  assert.deepEqual(a.list.map(p=>p.coord),b.list.map(p=>p.coord).reverse());
  assert.deepEqual(b.targets.map(t=>t.name),['Аэродром']);
- const fwd=prepareRoutes(a,project),rev=prepareRoutes(b,project);
- assert.equal(fwd.edges.length,4);assert.equal(rev.edges.length,4);
- assert.equal(rev.nodes.length,6);
- for(const [i,e] of fwd.edges.entries()){
-  const other=rev.edges[3-i];
-  assert(Math.abs((e.ipu-other.ipu+360)%360-180)<=1);
-  for(const [j,xy] of e.line.entries())assert(Math.hypot(...xy.map((v,k)=>v-other.line.at(-j-1)[k]))<1e-7);
+ assert.equal(prepareRoutes(b,project).nodes.length,6);
+ for(const [id,angles] of [[11,[28,251,174,75]],[12,[264,5,76,223]],[21,[37,139,282]],[23,[37,249,205,84]]]){
+  const route=quickRoutes(id),model=id>20?sv:prepareRoutes(route,project);
+  const legs=model.edges.filter(e=>e.ids.includes(id));
+  assert.deepEqual(legs.filter(e=>!e.arc).map(e=>e.ipu),angles);
+  assert.equal(legs.length,2*angles.length-1);
+  assert(dist(toLL(legs[0].line[0]),route.list[0].coord)<.001);
+  assert(dist(toLL(legs.at(-1).line.at(-1)),route.list.at(-1).coord)<.001);
+  for(const [i,e] of legs.entries()){
+   if(i)assert.deepEqual(legs[i-1].line.at(-1),e.line[0]);
+   const start=toLL(e.line[0]),end=toLL(e.line.at(-1));
+   if(!e.arc){
+    const g=WGS84.Inverse(...start,...end);
+    assert(deg(g.azi1,e.ipu)<1e-6);
+    continue;
+   }
+   const {center,radius,sweep}=e.arc;
+   assert(radius>1500&&radius<4000);
+   for(const xy of e.line)assert(Math.abs(dist(center,toLL(xy))-radius)<.001);
+   const inbound=WGS84.Inverse(...toLL(legs[i-1].line[0]),...start).azi2;
+   const tangent=p=>WGS84.Inverse(...center,...p).azi2+90*Math.sign(sweep);
+   assert(deg(tangent(start),inbound)<1e-6);
+   assert(deg(tangent(end),legs[i+1].ipu)<1e-6);
+  }
  }
 });
 test('МРШ СВ остаётся при переключении 11/12, кнопки 090/270 нет',()=>{
@@ -46,31 +66,35 @@ for(const key of ['11','12'])test('Засечки через 5 км от ИПМ 
  const pairs=new Set([key,'sv']);
  const all=routeLayers(pairs);
  assert.deepEqual(all.routes.map(r=>r.id),[21,23,+key]);
- const ticks=prepareRoutes(all,project).edges.flatMap(e=>e.ticks);
+ const edges=prepareRoutes(all,project).edges,ticks=edges.flatMap(e=>e.ticks);
+ assert(edges.some(e=>e.arc&&e.ticks.length));
  assert(ticks.some(t=>t.ids.length===2&&t.pathKm===5));
  for(const route of all.routes){
   const marks=ticks.filter(t=>t.ids.includes(route.id)).sort((a,b)=>a.pathKm-b.pathKm);
   let length=0,n=0;
-  for(let i=1;i<route.list.length;i++){
-   const a=route.list[i-1].coord,b=route.list[i].coord;
-   const leg=WGS84.Inverse(...a,...b).s12;
-   while((n+1)*5000<=length+leg){
-    const t=marks[n++];
-    assert.equal(t.pathKm,n*5);
-    const d=WGS84.Inverse(...a,...t.coord).s12;
-    assert(Math.abs(d+length-n*5000)<.001);
-    assert(Math.abs(d+WGS84.Inverse(...t.coord,...b).s12-leg)<.001);
-    const ref=WGS84.Inverse(...field.rsbn,...t.coord);
-    assert(Math.abs(ref.s12/1000-t.km)<1e-8);
-    assert(Math.abs((ref.azi1+360)%360-t.az)<1e-8);
-    const [az,km]=tickLabel(t);
-    const A=+az.match(/^А≈(\d{3})°$/)[1],D=+km.match(/^Д≈(\d+) км$/)[1];
-    assert.equal(A%2,0);assert.equal(D%5,0);
-    assert(Math.abs((A-t.az+540)%360-180)<=1&&Math.abs(D-t.km)<=2.5);
-    assert(tickDetails(t)[0].includes(t.pathKm+' км от ИПМ'));
-    assert(tickDetails(t)[1].includes(t.km.toFixed(1).replace('.',',')));
+  for(const edge of edges.filter(e=>e.ids.includes(route.id))){
+   const coords=edge.line.map(toLL);
+   for(let i=1;i<coords.length;i++){
+    const a=coords[i-1],b=coords[i];
+    const leg=dist(a,b);
+    while((n+1)*5000<=length+leg){
+     const t=marks[n++];
+     assert.equal(t.pathKm,n*5);
+     const d=WGS84.Inverse(...a,...t.coord).s12;
+     assert(Math.abs(d+length-n*5000)<.001);
+     assert(Math.abs(d+WGS84.Inverse(...t.coord,...b).s12-leg)<.001);
+     const ref=WGS84.Inverse(...field.rsbn,...t.coord);
+     assert(Math.abs(ref.s12/1000-t.km)<1e-8);
+     assert(Math.abs((ref.azi1+360)%360-t.az)<1e-8);
+     const [az,km]=tickLabel(t);
+     const A=+az.match(/^А≈(\d{3})°$/)[1],D=+km.match(/^Д≈(\d+) км$/)[1];
+     assert.equal(A%2,0);assert.equal(D%5,0);
+     assert(Math.abs((A-t.az+540)%360-180)<=1&&Math.abs(D-t.km)<=2.5);
+     assert(tickDetails(t)[0].includes(t.pathKm+' км от ИПМ'));
+     assert(tickDetails(t)[1].includes(t.km.toFixed(1).replace('.',',')));
+    }
+    length+=leg;
    }
-   length+=leg;
   }
   assert.equal(marks.length,n);
  }
@@ -127,4 +151,17 @@ test('Запасные · 10 таблиц, 20 направлений, сохра
  assert.notDeepEqual(a.kta,b.kta);assert.deepEqual(a.rsbn,b.rsbn);
  assert.equal(a.sides[1].threshold,null);assert.equal(b.sides[1].threshold,null);
  assert(!alternates.find(f=>f.name==='Ейск').sides[0].near);
+});
+test('Справка о радиусах относится только к видимым маршрутам',()=>{
+ const buttons=['sv','11','12'].map(pair=>({dataset:{pair},setAttribute(){}}));
+ const panel={},info={querySelector:()=>panel};
+ bindRoutes({querySelectorAll:()=>buttons},{routes:s=>s?prepareRoutes(s,project):null},info);
+ buttons[0].onclick();
+ assert(!info.hidden&&panel.innerHTML.includes('№21')&&panel.innerHTML.includes('№23'));
+ assert.match(panel.innerHTML,/37° → 139° → 282°/);
+ buttons[2].onclick();assert.match(panel.innerHTML,/264° → 05° → 76° → 223°/);
+ assert.match(panel.innerHTML,/1,38 км/);
+ buttons[1].onclick();assert(!panel.innerHTML.includes('№12'));
+ assert.match(panel.innerHTML,/28° → 251° → 174° → 75°/);
+ buttons[0].onclick();buttons[1].onclick();assert(info.hidden&&!panel.innerHTML);
 });

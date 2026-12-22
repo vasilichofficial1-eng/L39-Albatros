@@ -7,7 +7,7 @@ import {satellite} from './aero-satellite.js';
 import {townBoundaries} from './aero-boundaries.js';
 import {landmarks} from './aero-landmarks.js';
 import {overlay} from './aero-turns.js';
-import {drawRing,drawTurns,turnLayout,selectTurns} from './aero-approaches.js';
+import {drawRing,drawTurns,drawChecks,turnLayout,selectTurns} from './aero-approaches.js';
 import {placesFor,drawPlaces} from './aero-places.js';
 
 import {camera,orientation,drawAircraft,drawNorth,panelBox} from './aero-aircraft.js';
@@ -30,7 +30,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  const routes=site?overlay(view):{paths:[],ring:[],links:[]};
  const {paths:turns,ring}=routes;
  const overlays={towns:true,road:true,rail:true,river:true};
- let shown=selectTurns(routes),turnHits=[],town=null,freeView=true;
+ let shown=selectTurns(routes),turnHits=[],checkHits=[],selectedCheck=null,town=null,freeView=true;
  const shapes=p.zones.map(z=>{
   const vs=outline(z,p.center),polygon=vs.map(view.fromRadial),edges=[];
   for(let j=0;j<vs.length;j++){
@@ -127,6 +127,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const {focus,paths,links}=shown;
    const extent=t=>t.curve;
    const pts=focus?extent(focus):paths.flatMap(extent).concat(links.flatMap(l=>l.points));
+   if(!focus)pts.push(...shown.checks180.map(m=>m.xy));
    const xs=pts.map(q=>q[0]),ys=pts.map(q=>q[1]);
    const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)];
    center=mid(lo,hi);
@@ -321,6 +322,8 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const pt=screen(destination.xy);
    circle(pt,7,'#ffcd79','#081725',2);circle(pt,2,null,'#ffcd79');
   }
+  checkHits=plan?.checks.length?drawChecks(plan,w,h,line,text,reserved,selectedCheck):[];
+  if(checkHits.length)reserved.push(...plan.keepClear);
   const courses=courseMap?courseLabels(courseMap,screen,w,h,reserved):[];
   const labels=annotate(ctx,destination&&scale<1.6&&!highlight?[]:shapes,screen,w,h,highlight,reserved,circle,text,courseMap,courses);
   marks=labels.marks;
@@ -329,6 +332,15 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   if(courseMap){
    const layer=drawRoutes(ctx,courseMap,screen,w,h,scale,true,flightRect,visibleFix?aircraft:null,blocked,selectedTick,courses);
    tickHits=layer.marks;blocked=layer.taken;
+  }
+  const check=checkHits.find(hit=>hit.mark===selectedCheck);
+  if(check){
+   const [u,v]=check.pt,px=Math.max(84,Math.min(w-84,u)),py=v>62?v-37:v+37;
+   const box=[px-81,py-13,162,26];
+   line([check.pt,[px,py]],'#ffe174',1.5);
+   ctx.fillStyle='#061725';ctx.beginPath();ctx.roundRect(...box,6);ctx.fill();
+   text('РСБН  А '+selectedCheck.az+'° · Д '+selectedCheck.km+' км',[px,py],'#ffe174',12);
+   blocked.push(box);
   }
   if(district)drawDistrict(ctx,district,ll=>screen(view.toMap(ll)),w,h,true);
   if(overlays.towns)drawPlaces(ctx,spots,town,screen,scale,w,h,blocked.concat(plan?.keepClear||[]),circle,text);
@@ -425,6 +437,14 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    if(airport){
     openAirport(airport.a);return;
    }
+   const start=turnHits.filter(t=>d2(tap,t.pos)<11).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0];
+   const check=checkHits.find(c=>over(c.rect))||checkHits.filter(c=>d2(tap,c.pt)<10)
+    .sort((a,b)=>d2(tap,a.pt)-d2(tap,b.pt))[0];
+   if(check&&(!start||over(check.rect)||d2(tap,check.pt)<d2(tap,start.pos))){
+    selectedCheck=selectedCheck===check.mark?null:check.mark;
+    selectedTick=null;render();return;
+   }
+   if(selectedCheck){selectedCheck=null;render();return}
    const tick=tickHits.find(m=>over(m.rect))||tickHits.filter(m=>d2(tap,m.hit)<11).sort((a,b)=>d2(tap,a.hit)-d2(tap,b.hit))[0];
    if(tick){
     selectedTick=selectedTick===tick.tick?null:tick.tick;
@@ -434,7 +454,6 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    const hit=(marks.find(m=>over(m.rect))||marks.find(m=>!m.edge&&d2(tap,m.pos)<12))?.z;
    const at=world(tap);
    const z=hit||shapes.find(s=>s.z!==highlight&&inOutline(at,s.edges))?.z;
-   const start=turnHits.filter(t=>d2(tap,t.pos)<11).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0];
    if(!follow&&start)openTurn(shown.groups,start.id);
    else if(z&&!follow&&!district)choose(z);
    else if(Math.hypot(...at)<=2000){
@@ -515,7 +534,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   turns,spots,
   overlay(key,on){overlays[key]=on;render()},
   approach(groups,id){
-   shown=selectTurns(routes,groups,id);turnHits=[];
+   shown=selectTurns(routes,groups,id);turnHits=[];checkHits=[];selectedCheck=null;
    if(!shown.paths.length||follow||archive){
     if(fitMode==='turns')fitMode='';
     render();return;
@@ -541,6 +560,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   routes(s){
    courseMap=s?prepareRoutes(s,view.toMap):null;
    tickHits=[];selectedTick=null;render();
+   return courseMap;
   },
   focus(i){if(!rows.length)return;active=i;highlight=null;pin=null;fit('field')},
   district(s){

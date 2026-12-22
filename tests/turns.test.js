@@ -1,3 +1,4 @@
+import {field} from '../district.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -181,4 +182,19 @@ test('Крупные снимки запоминаются, при сопров�
  const count=calls.length;
  await open([-30,-10],false);await open([20,1],false);assert.equal(calls.length,count);
  assert(bg.detailStatus().includes('сохранён'));
+});
+
+test('Метки 2×180 идут от РСБН, в обратном порядке для ПК 90°, без дублей',()=>{
+ const model=overlay(view),sel=selectTurns(model,turnGroups);
+ assert.deepEqual(selectTurns(model).checks180,[]);
+ assert.deepEqual(selectTurns(model,groupFor(1)).checks180,[]);
+ assert.deepEqual(sel.checks180,selectTurns(model,groupFor(3)).checks180);
+ assert.equal(sel.checks180.length,14);
+ const az=[73,71,68,65,60,53,41,319,307,300,295,292,289,287];
+ const km=[20,18,16,14,12,10,8,8,10,12,14,16,18,20];
+ for(const [i,m] of sel.checks180.slice().reverse().entries()){
+  const g=inverse(field.rsbn,view.toLL(m.xy));
+  sameBearing(g.azi1,az[i]);near(g.s12,km[i]*1000);
+  assert.equal(m.az,az[i]);assert.equal(m.km,km[i]);
+ }
 });

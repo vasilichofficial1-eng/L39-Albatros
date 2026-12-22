@@ -30,7 +30,7 @@ export function routeLayers(keys){
  if(mv)routes.push(quickRoutes(mv));
  return routes.length?{routes,bounds:routes.flatMap(r=>r.bounds)}:null;
 }
-export function bindRoutes(stage,map){
+export function bindRoutes(stage,map,info){
  const buttons=[...stage.querySelectorAll('[data-pair]')],keys=new Set();
  for(const button of buttons)button.onclick=()=>{
   const key=button.dataset.pair;
@@ -39,7 +39,11 @@ export function bindRoutes(stage,map){
    keys.add(key);
   }
   for(const b of buttons)b.setAttribute('aria-pressed',String(keys.has(b.dataset.pair)));
-  map.routes(routeLayers(keys));
+  const model=map.routes(routeLayers(keys));
+  if(info){
+   info.hidden=!model;
+   info.querySelector('div').innerHTML=model?arcNotes(model):'';
+  }
  };
 }
 export function fromBeacon(coord){
@@ -49,55 +53,147 @@ export function fromBeacon(coord){
 const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const clip=(x,l,h)=>Math.max(l,Math.min(x,h));
 
-// The continuous distance along each route starts at its first published fix.
-// The first leg of 21/23 is shared, with a single set of five-kilometre marks.
-const stepM=5000;
-function addLeg(edge,prev,node,route,color,flown,toMap){
- const g=WGS84.Inverse(...prev.coord,...node.coord);
- if(edge.line){
-  edge.color='#fff3ce';
-  for(const tick of edge.ticks){tick.ids.push(route.id);tick.color=edge.color}
-  return flown+g.s12;
- }
- edge.color=color;
- edge.trueAz=norm(g.azi1);
- // The study label for this leg is explicitly specified as 37° (computed 37.8°).
- edge.ipu=([21,23].includes(route.id)&&flown===0)?37:Math.round(edge.trueAz)%360;
- const n=Math.max(2,Math.ceil(g.s12/750));
- function at(m){
-  const pt=WGS84.Direct(...prev.coord,g.azi1,m);
-  return [pt.lat2,pt.lon2];
- }
- edge.line=Array.from({length:n+1},(_,i)=>toMap(at(i*g.s12/n)));
- const end=flown+g.s12;
- for(let m=(Math.floor(flown/stepM)+1)*stepM;m<=end;m+=stepM){
-  const along=m-flown,coord=at(along);
-  const i=Math.min(n-1,Math.floor(along/g.s12*n));
-  edge.ticks.push({coord,xy:toMap(coord),...fromBeacon(coord),along,pathKm:m/1000,ids:[route.id],
-   color,tangent:edge.line.slice(i,i+2)});
- }
- return end;
+// Initial true tracks from the route cards. Standalone targets are references,
+// not new changes of course. The original source tables remain unmodified.
+const studySpeed=480;
+const coursesById={21:[37,139,282],23:[37,249,205,84],11:[28,251,174,75],12:[264,5,76,223]};
+const rad=Math.PI/180;
+const delta=(a,b)=>norm(a-b+180)-180;
+const inverse=(a,b)=>WGS84.Inverse(...a,...b);
+function atPoint(origin,angle,m){
+ const p=WGS84.Direct(...origin,angle,m);
+ return [p.lat2,p.lon2];
 }
+
+// Project the fix onto the incoming geodesic. Both routes sharing the initial
+// track therefore have precisely the same end of the inbound straight.
+function abeam(start,course,fix){
+ let distance=inverse(start,fix).s12;
+ for(let i=0;i<5;i++){
+  const p=WGS84.Direct(...start,course,distance);
+  const g=WGS84.Inverse(p.lat2,p.lon2,...fix);
+  const along=g.s12*Math.cos((g.azi1-p.azi2)*rad);
+  if(Math.abs(along)<1e-5)break;
+  distance+=along;
+ }
+ return atPoint(start,course,distance);
+}
+
+// This is an illustration, not a constant-bank performance prediction.
+// At entry and exit, use the local tangent of the WGS84 small circle.
+// Fit R so the outgoing geodesic has the specified initial track to the next fix.
+const nominalRadius=speed=>(speed/3.6)**2/(9.80665*Math.tan(30*rad));
+function fitTurn(entry,incoming,course,next,speed){
+ const sign=Math.sign(delta(course,incoming));
+ const nominal=nominalRadius(speed);
+ function trial(radius){
+  const center=atPoint(entry,incoming+90*sign,radius);
+  const a=inverse(center,entry).azi1;
+  let b=course-90*sign;
+  for(let i=0;i<4;i++){
+   const outward=WGS84.Direct(...center,b,radius);
+   b+=delta(course,outward.azi2+90*sign);
+  }
+  const exit=atPoint(center,b,radius);
+  const error=delta(inverse(exit,next).azi1,course);
+  return {center,radius,nominal,a,sweep:delta(b,a),exit,error};
+ }
+ let lo=trial(nominal*.35),hi=trial(nominal*1.7);
+ if(lo.error*hi.error>0)throw Error('ИПУ не согласуется с точками маршрута');
+ for(let i=0;i<32;i++){
+  const q=trial((lo.radius+hi.radius)/2);
+  if(q.error*lo.error<=0)hi=q;else lo=q;
+ }
+ const arc=hi;
+ const n=Math.ceil(Math.abs(arc.sweep)*2);
+ const path=Array.from({length:n+1},(_,i)=>atPoint(arc.center,arc.a+arc.sweep*i/n,arc.radius));
+ path[0]=entry;path[n]=arc.exit;
+ return {...arc,path};
+}
+function studyPath(route){
+ const angles=coursesById[route.id];
+ const fixes=route.list.filter(p=>p.role!=='ЦЕЛЬ');
+ let start=fixes[0].coord;
+ return angles.map((ipu,i)=>{
+  const last=i===angles.length-1,fix=fixes[i+1].coord;
+  const to=last?fix:abeam(start,ipu,fix);
+  const g=inverse(start,to);
+  const turn=last?null:fitTurn(to,g.azi2,angles[i+1],fixes[i+2].coord,studySpeed);
+  if(turn)turn.offset=inverse(to,fix).s12;
+  const leg={start,to,ipu,turn};
+  start=turn?.exit;
+  return leg;
+ });
+}
+
+const stepM=5000;
+function buildEdge(coords,color,route,flown,toMap,ipu,arc=null){
+ const line=coords.map(toMap),ticks=[];
+ const edge={line,color,ticks,ipu,arc,ids:[route.id],startM:flown};
+ let mark=(Math.floor(flown/stepM)+1)*stepM;
+ for(let i=1;i<coords.length;i++){
+  const g=inverse(coords[i-1],coords[i]),end=flown+g.s12;
+  for(;mark<=end;mark+=stepM){
+   const coord=atPoint(coords[i-1],g.azi1,mark-flown);
+   ticks.push({coord,xy:toMap(coord),...fromBeacon(coord),along:mark-edge.startM,pathKm:mark/1000,
+    ids:edge.ids,color,tangent:line.slice(i-1,i+1)});
+  }
+  flown=end;
+ }
+ edge.endM=flown;
+ return edge;
+}
+
 export function prepareRoutes(s,toMap){
- const routes=s.routes||[s],nodes=new Map(),edges=new Map();
+ const routes=s.routes||[s],nodes=new Map(),edges=[];
+ let shared;
  for(const route of routes){
-  const color=colors[route.id]||colors[21];
-  let prev,flown=0;
+  const color=colors[route.id]||colors[21],study=coursesById[route.id];
   for(const p of route.list.concat(route.targets||[])){
    const key=p.coord.join(',');
    if(!nodes.has(key))nodes.set(key,{name:p.name,coord:p.coord,xy:toMap(p.coord),...fromBeacon(p.coord),entries:[]});
    const node=nodes.get(key);
    node.entries.push({id:route.id,color});
-   if(route.targets?.includes(p)){node.target=true;node.entries[0].color='#ffcb84';continue}
-   if(prev){
-    const pair=prev.coord.join(',')+'/'+key;
-    if(!edges.has(pair))edges.set(pair,{ticks:[]});
-    flown=addLeg(edges.get(pair),prev,node,route,color,flown,toMap);
+   if(route.targets?.includes(p)||study&&p.role==='ЦЕЛЬ')node.target=true;
+   if(route.targets?.includes(p))node.entries[0].color='#ffcb84';
+  }
+  const legs=study?studyPath(route):route.list.slice(1).map((p,i)=>({start:route.list[i].coord,to:p.coord}));
+  let flown=0;
+  for(const [i,{start,to,ipu,turn}] of legs.entries()){
+   const firstSV=i===0&&[21,23].includes(route.id);
+   if(firstSV&&shared){
+    shared.ids.push(route.id);shared.color='#fff3ce';
+    for(const t of shared.ticks)t.color=shared.color;
+    flown=shared.endM;
+   }else{
+    const g=inverse(start,to),n=Math.max(2,Math.ceil(g.s12/750));
+    const coords=Array.from({length:n+1},(_,j)=>j===0?start:j===n?to:atPoint(start,g.azi1,g.s12*j/n));
+    const edge=buildEdge(coords,color,route,flown,toMap,ipu??Math.round(norm(g.azi1))%360);
+    edge.trueAz=norm(g.azi1);
+    edges.push(edge);flown=edge.endM;
+    if(firstSV)shared=edge;
    }
-   prev=node;
+   if(turn){
+    const arc=buildEdge(turn.path,color,route,flown,toMap,null,turn);
+    edges.push(arc);flown=arc.endM;
+   }
   }
  }
- return {origin:toMap(field.rsbn),nodes:[...nodes.values()],edges:[...edges.values()]};
+ return {origin:toMap(field.rsbn),nodes:[...nodes.values()],edges};
+}
+
+export function arcNotes(model){
+ const km=m=>(m/1000).toFixed(2).replace('.',',');
+ const ids=[...new Set(model.edges.filter(e=>e.arc).map(e=>e.ids[0]))];
+ const rows=ids.map(id=>{
+  const edges=model.edges.filter(e=>e.ids.includes(id));
+  const angles=edges.filter(e=>!e.arc).map(e=>String(e.ipu).padStart(2,'0')+'°').join(' → ');
+  const turns=edges.filter(e=>e.arc).map(e=>e.arc);
+  const gap=turns[0].offset;
+  return `<p><b>№${id}</b> · ${angles}<br>Радиусы по порядку, км · ${turns.map(a=>km(a.radius)).join(' / ')}
+   ${gap>50?'<br>До ППМ1 в начале дуги · '+km(gap)+' км':''}</p>`;
+ });
+ return rows.join('')+'<p>Построение учебное. Радиусы подобраны под ИПУ. Начало дуги ставится в ближайшей к ППМ точке входящей прямой. При постоянном крене 30° и скорости '+studySpeed+' км/ч в штиль расчётный радиус составляет '+km(nominalRadius(studySpeed))+' км. Для полёта схему не использовать.</p>';
 }
 
 export function tickLabel(t){
@@ -156,9 +252,9 @@ export function courseLabels(model,screen,w,h,blocked=[]){
  for(const [index,leg] of model.edges.entries()){
   const line=lines[index],first=line[0],last=line.at(-1),d=length(first,last)||1;
   const dx=(last[0]-first[0])/d,dy=(last[1]-first[1])/d,color=leg.color;
-  if(d>=20){
+  if(!leg.arc&&d>=20){
    // Anchor each course near departure, with a compact fallback on small screens.
-   const value=leg.ipu+'°';
+   const value=String(leg.ipu).padStart(2,'0')+'°';
    const compact=w<540||d<110;
    search:for(const label of compact?[value]:['ИПУ '+value,value]){
     const bw=label.length*7+6,bh=17;
@@ -208,7 +304,7 @@ export function drawRoutes(ctx,model,screen,w,h,scale,labels,flightRect,aircraft
   const dx=(last[0]-first[0])/d,dy=(last[1]-first[1])/d;
   const color=leg.color;
   path(line,ink,6);path(line,color,3);
-  if(d>=26){
+  if(!leg.arc&&d>=26){
    const [x,y]=line[Math.round((line.length-1)*.57)];
    const head=[[x-5*dx-dy*5,y-5*dy+dx*5],[x+3*dx,y+3*dy],[x-5*dx+dy*5,y-5*dy-dx*5]];
    path(head,ink,5);path(head,color,2.4);
