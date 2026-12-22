@@ -344,3 +344,49 @@ test('Оси запасных начинаются у порогов и идут
   }
  }
 });
+
+test('Свайп вверх, быстрый жест, два пальца и отпускание над кнопкой карты',t=>{
+ const {signal}=new AbortController(),anchors=[];
+ const surface=new EventTarget();
+ const ctx=new Proxy({translate:(...args)=>anchors.push(args),measureText:s=>({width:String(s).length*6})},{get:(o,k)=>o[k]||noop});
+ let paint,mode,clicks=0,taps=0;
+ const canvas=Object.assign(new EventTarget(),{parentElement:surface,getContext:()=>ctx,
+  setPointerCapture:noop,getBoundingClientRect:()=>({width:390,height:540,left:10,top:65})});
+ surface.contains=target=>target===canvas||target===surface;
+ const button={click:()=>clicks++};
+ stub(t,'requestAnimationFrame',fn=>{paint=fn;return 1});
+ stub(t,'ResizeObserver',class{observe(){}disconnect(){}});
+ stub(t,'window',Object.assign(new EventTarget(),{devicePixelRatio:3}));
+ const map=chart(canvas,data,()=>taps++,()=>taps++,signal);
+ map.onMode(m=>mode=m);
+ const frame=(x,y)=>{anchors.length=0;paint();close(anchors[0][0],x);close(anchors[0][1],y)};
+ const touch=(id,x,y)=>({identifier:id,clientX:x,clientY:y,target:canvas});
+ const fire=(type,touches,changedTouches=touches)=>{
+  const e=Object.assign(new Event('touch'+type,{cancelable:true}),{touches,changedTouches});
+  surface.dispatchEvent(e);if(type!=='cancel')assert(e.defaultPrevented);
+ };
+ const a=touch(1,180,490),b=touch(1,180,379),c=touch(1,180,307);
+ for(const course of [0,45,90,180,270]){
+  map.lock(true,true);map.update({...example(0),course},[]);frame(195,270);
+  canvas.dispatchEvent(Object.assign(new Event('pointerdown'),{clientX:a.clientX,clientY:a.clientY,pointerId:1,button:0}));
+  fire('start',[a]);
+  canvas.dispatchEvent(Object.assign(new Event('lostpointercapture'),{pointerId:1}));
+  fire('move',[b]);frame(195,159);assert(!mode.follow);close(mode.frozen,course);
+  fire('end',[],[c]);frame(195,87);
+  map.update({...example(0),course:course+20},[]);frame(195,87);
+  fire('start',[c]);fire('end',[],[a]);frame(195,270);
+ }
+ surface.closest=()=>button;
+ fire('start',[a]);fire('end',[],[b]);frame(195,159);assert.equal(clicks,0);
+ fire('start',[a]);fire('end',[],[a]);assert.equal(clicks,1);
+ surface.closest=()=>null;
+ fire('start',[a]);fire('cancel',[]);
+ map.lock(true,true);frame(195,270);
+ const second=touch(2,260,490);
+ fire('start',[a,second]);fire('move',[touch(2,260,379),b]);frame(195,159);
+ fire('end',[b],[touch(2,260,379)]);fire('end',[],[b]);assert(!mode.follow);
+ assert.equal(taps,0);
+ map.lock(true,true);
+ fire('start',[a,second]);fire('move',[touch(1,160,490),touch(2,280,490)]);
+ fire('end',[second],[a]);fire('end',[],[second]);assert(mode.follow);
+});

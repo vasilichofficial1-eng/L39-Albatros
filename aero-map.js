@@ -365,7 +365,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   center=center.map((v,i)=>v+before[i]-after[i]);
   fitMode='';render();
  }
- let twist=0,rotating=false,mouseRotate=false;
+ let twist=0,rotating=false,mouseRotate=false,pairStart=null;
  const angleOf=([a,b])=>Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
  function rotate(degrees){
   frozen=norm(up()-degrees);
@@ -373,21 +373,18 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
  }
  const xy=e=>{const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),xy(e))},{passive:false,signal});
- canvas.addEventListener('pointerdown',e=>{
-  if(e.button!==0)return;
-  canvas.setPointerCapture(e.pointerId);
-  pointers.set(e.pointerId,xy(e));
-  mouseRotate=pointers.size===1&&e.shiftKey;
-  drag=pointers.size===1&&!mouseRotate?xy(e):null;
+ function begin(points,shift=false){
+  pairStart=points.length===2?points:null;
+  mouseRotate=points.length===1&&shift;
+  drag=points.length===1&&!mouseRotate?points[0]:null;
   twist=0;rotating=false;
- },{signal});
- canvas.addEventListener('pointermove',e=>{
-  if(!pointers.has(e.pointerId))return;
-  const prev=[...pointers.values()],point=xy(e);
-  pointers.set(e.pointerId,point);
-  const curr=[...pointers.values()];
-  if(drag&&d2(drag,point)<4)return;
-  const from=drag|| (prev.length>1?mid(...prev):prev[0]),to=curr.length>1?mid(...curr):curr[0];
+ }
+ function move(prev,curr){
+  if(!curr.length||prev.length!==curr.length)return;
+  if(drag&&d2(drag,curr[0])<4)return;
+  let from=drag||(prev.length>1?mid(...prev):prev[0]);
+  const to=curr.length>1?mid(...curr):curr[0];
+  if(curr.length===1&&d2(from,to)===0)return;
   if(mouseRotate&&curr.length===1){rotate((to[0]-from[0])*.5);return}
   if(curr.length>1){
    if(curr.length!==2)return;
@@ -395,6 +392,14 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    if(span<8||next<8)return;
    twist+=norm(angleOf(curr)-angleOf(prev)+180)-180;
    // Ignore small angular jitter during a pinch. A deliberate twist releases follow.
+   if(follow&&pairStart){
+    // A parallel drag moves the map. A pinch around the aircraft keeps follow.
+    const delta=curr.map((pt,i)=>pt.map((v,k)=>v-pairStart[i][k]));
+    if(Math.min(...delta.map(p=>Math.hypot(...p)))>=6&&
+       delta[0][0]*delta[1][0]+delta[0][1]*delta[1][1]>0){
+     from=mid(...pairStart);frozen=up();follow=false;mode();
+    }
+   }
    const anchor=world(from);
    if(!rotating&&Math.abs(twist)>=3)rotating=true;
    if(rotating){rotate(twist);twist=0}
@@ -404,7 +409,7 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
    center=center.map((v,i)=>v+anchor[i]-after[i]);
    fitMode='';waitingFit=false;render();return;
   }
-  drag=null;
+  drag=null;waitingFit=false;
   if(follow){
    // Freeze the orientation under the finger so the first move never jumps.
    frozen=up();follow=false;mode();
@@ -412,21 +417,20 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
   fitMode='';
   const a=world(from),b=world(to);
   center=[center[0]+a[0]-b[0],center[1]+a[1]-b[1]];render();
- },{signal});
- canvas.addEventListener('pointerup',e=>{
-  const tap=xy(e);
+ }
+ function tapMap(tap){
   const over=r=>r&&tap[0]>=r[0]&&tap[0]<=r[0]+r[2]&&tap[1]>=r[1]&&tap[1]<=r[1]+r[3];
-  if(drag&&d2(drag,tap)<5&&!over(flightRect)){
+  if(!over(flightRect)){
    const airport=airportHits.filter(t=>d2(tap,t.pos)<15).sort((a,b)=>d2(tap,a.pos)-d2(tap,b.pos))[0]||airportHits.find(t=>over(t.rect));
    if(airport){
-    pointers.delete(e.pointerId);drag=null;openAirport(airport.a);return;
+    openAirport(airport.a);return;
    }
    const tick=tickHits.find(m=>over(m.rect))||tickHits.filter(m=>d2(tap,m.hit)<11).sort((a,b)=>d2(tap,a.hit)-d2(tap,b.hit))[0];
    if(tick){
     selectedTick=selectedTick===tick.tick?null:tick.tick;
-    pointers.delete(e.pointerId);drag=null;render();return;
+    render();return;
    }
-   if(selectedTick){selectedTick=null;pointers.delete(e.pointerId);drag=null;render();return}
+   if(selectedTick){selectedTick=null;render();return}
    const hit=(marks.find(m=>over(m.rect))||marks.find(m=>!m.edge&&d2(tap,m.pos)<12))?.z;
    const at=world(tap);
    const z=hit||shapes.find(s=>s.z!==highlight&&inOutline(at,s.edges))?.z;
@@ -437,9 +441,76 @@ export function chart(canvas,p,choose,measure,signal,report=()=>{},onMove=()=>{}
     pin=at;pinFromBeacon=!!courseMap;const ll=view.toLL(at);measure(pinFromBeacon?fromBeacon(ll):radial(view.toRadial(at)),ll,pinFromBeacon);render();
    }
   }
-  pointers.delete(e.pointerId);drag=null;
+ }
+ // Include the release position. A short flick can end before a move is delivered.
+ function finish(prev,point,button=null){
+  if(prev.length!==1)return;
+  move(prev,[point]);
+  const tapped=!!drag;
+  drag=null;
+  if(tapped){
+   if(button)button.click();
+   else tapMap(point);
+  }
+ }
+
+ // Native touch events provide both fingers in one frame. Once touchstart fires,
+ // ignore the duplicate pointer stream, including capture loss on mobile Safari.
+ const surface=canvas.parentElement||canvas;
+ let touches=[],touchButton=null;
+ function resetGesture(){
+  touches=[];touchButton=null;pointers.clear();begin([]);
+ }
+ const readTouches=e=>Array.from(e.touches).filter(t=>!t.target||surface.contains(t.target))
+  .sort((a,b)=>a.identifier-b.identifier).map(xy);
+ const localTouch={passive:false,signal};
+ surface.addEventListener('touchstart',e=>{
+  if(e.cancelable)e.preventDefault();
+  pointers.clear();
+  touches=readTouches(e);
+  touchButton=touches.length===1?e.target.closest?.('button'):null;
+  begin(touches);
+ },localTouch);
+ surface.addEventListener('touchmove',e=>{
+  if(!touches.length)return;
+  if(e.cancelable)e.preventDefault();
+  const next=readTouches(e);
+  move(touches,next);touches=next;
+ },localTouch);
+ surface.addEventListener('touchend',e=>{
+  if(!touches.length)return;
+  if(e.cancelable)e.preventDefault();
+  const prev=touches,button=touchButton;
+  touches=readTouches(e);touchButton=null;
+  if(!touches.length&&prev.length===1&&e.changedTouches.length===1)
+   finish(prev,xy(e.changedTouches[0]),button);
+  // A remaining finger can continue panning but must never trigger a tap.
+  drag=null;twist=0;rotating=false;
+ },localTouch);
+ surface.addEventListener('touchcancel',resetGesture,{signal});
+ window.addEventListener('blur',resetGesture,{signal});
+ window.addEventListener('pagehide',resetGesture,{signal});
+ canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0||touches.length)return;
+  pointers.set(e.pointerId,xy(e));
+  begin([...pointers.values()],e.shiftKey);
+  try{canvas.setPointerCapture(e.pointerId)}catch{/* An ended contact can lose capture. */}
  },{signal});
- for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(pointers.delete(e.pointerId))drag=null},{signal});
+ canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const prev=[...pointers.values()];
+  pointers.set(e.pointerId,xy(e));
+  move(prev,[...pointers.values()]);
+ },{signal});
+ canvas.addEventListener('pointerup',e=>{
+  if(!pointers.has(e.pointerId))return;
+  const prev=[...pointers.values()];
+  pointers.delete(e.pointerId);
+  finish(prev,xy(e));drag=null;
+ },{signal});
+ for(const ev of ['pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{
+  if(pointers.delete(e.pointerId))drag=null;
+ },{signal});
  return {
   turns,spots,
   overlay(key,on){overlays[key]=on;render()},
