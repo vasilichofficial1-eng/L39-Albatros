@@ -1,5 +1,5 @@
 import {checkedFix,limits,project,radial,polar,norm} from './aero-geo.js';
-import {instruments,bearing,heightLabel,speedLabel} from './aero-aircraft.js';
+import {instruments,bearing,heightLabel,heightReading,speedLabel} from './aero-aircraft.js';
 import {journal,journalUI} from './aero-journal.js';
 import {duration} from './aero-tracks.js';
 
@@ -12,6 +12,13 @@ export const positionUI=`<div class="an-pos">
   </div>
  </div>
  <div class="an-values"></div>
+ <div class="an-altimeter" hidden>
+  <div class="an-tools">
+   <button type="button" class="an-btn" data-nav="zero">Установить 0 м</button>
+   <button type="button" class="an-btn" data-nav="absolute" hidden>Вернуть H</button>
+  </div>
+  <small role="status" class="an-datum"></small>
+ </div>
  <div class="an-device-options">
   <label><input type="checkbox" data-nav="auto">Позиция при открытии</label>
   <label><input type="checkbox" data-nav="awake" checked>Не гасить экран</label>
@@ -41,6 +48,8 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  const el=s=>root.querySelector(s),status=el('.an-status'),out=el('.an-values');
  const nav=k=>el('[data-nav="'+k+'"]');
  const toggle=nav('pos'),loc=nav('locate'),demo=nav('demo');
+ const altimeter=el('.an-altimeter'),zero=nav('zero'),absolute=nav('absolute'),datumNote=el('.an-datum');
+ let datum=null;
  const modeText=el('.an-orientation'),flag=el('.an-demo-flag');
  const auto=nav('auto'),awake=nav('awake'),wakeNote=el('.an-awake'),badge=el('.an-signal');
  let watch=null,timer,version=0,last=null,track=[],active='',follow=false,trackUp=true;
@@ -63,7 +72,16 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
   const title=m.rotating?'Путь вверх · ПУ ист.':follow&&trackUp?'Север вверх · нет ПУ':m.frozen?'Вверх '+bearing(m.frozen)+' · вручную':'Север вверх · км';
   if(modeText.textContent!==title)modeText.textContent=title;
  });
+ function heightControls(){
+  altimeter.hidden=active!=='device'||!!log?.reviewing;
+  zero.disabled=!last||!!checkedFix(last)||!Number.isFinite(last.coords.altitude);
+  absolute.hidden=datum===null;
+  const message=(zero.disabled?'Ждём высоту от телефона. ':'')+(datum===null?
+   'Установите ноль на земле для отсчёта ΔH.':'Ноль ΔH установлен на '+heightLabel(datum)+' WGS 84. Журнал сохраняет исходную высоту.');
+  if(datumNote.textContent!==message)datumNote.textContent=message;
+ }
  function updateBadge(){
+  heightControls();
   const f=log?.flight;
   const accuracy=last?'±'+Math.ceil(last.coords.accuracy)+' м':status.textContent;
   badge.hidden=!active&&!log?.reviewing;
@@ -108,7 +126,7 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
  }
  function stop(msg='Геопозиция выключена'){
   const wasDemo=active==='demo';
-  active='';suspended=false;lastTime=0;
+  active='';suspended=false;lastTime=0;datum=null;
   clearWatch();releaseScreen();log?.finish();
   toggle.textContent='Включить позицию';press(toggle,false);
   demo.textContent='Демо';press(demo,false);demo.hidden=false;
@@ -127,18 +145,32 @@ export function positionPanel(root,profile,map,signal,overview=()=>{},store){
   const c=pos.coords,xy=project(profile.center,[c.latitude,c.longitude]);
   return {xy,time:pos.timestamp,lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,...instruments(c)};
  }
- function show(f){
+ function show(f,sample=true){
+  if(!f.demo&&datum!==null)f={...f,datum};
   const {az,km}=radial(f.xy);
   const alt=heightLabel(f.altitude)+(f.vertical!=null&&f.altitude!=null?' ±'+f.vertical+' м':'');
   const parts=[['ПУ истинный',bearing(f.course)],['Путевая скорость',speedLabel(f.speed)],['Высота WGS 84',alt],
    ['А от центра',az===null||km<=f.accuracy/1000?'—':fixed(az,1)+'°'],['До центра',fixed(km,2)+' км']];
+  if(Number.isFinite(f.datum))parts.splice(2,0,['ΔH от нуля',heightReading(f)[1]]);
   const html=parts.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('');
   if(out.innerHTML!==html)out.innerHTML=html;
-  track.push(f.xy);
-  if(!log.recording&&track.length>600)track=track.slice(-600);
-  if(!f.demo)log.sample(f);
+  if(sample){
+   track.push(f.xy);
+   if(!log.recording&&track.length>600)track=track.slice(-600);
+   if(!f.demo)log.sample(f);
+  }
   map.update(f,track);
  }
+ function changeDatum(set){
+  if(active!=='device'||log?.reviewing||signal.aborted)return;
+  const current=last&&!checkedFix(last);
+  if(set&&(!current||!Number.isFinite(last.coords.altitude))){heightControls();return}
+  datum=set?last.coords.altitude:null;
+  if(current)show(measured(last),false);
+  heightControls();
+ }
+ zero.onclick=()=>changeDatum(true);
+ absolute.onclick=()=>changeDatum(false);
  function refresh(){
   if(active!=='device'||suspended||document.hidden)return;
   if(!last){

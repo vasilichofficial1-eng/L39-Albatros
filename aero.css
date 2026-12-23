@@ -153,6 +153,11 @@ body[data-view=aero]:has(dialog[open]){overflow:hidden}
 .an-page .an-zone-table th,.an-zone-table small{font-size:11px}
 .an-pos .an-tools{margin-left:auto}
 .an-pos>.an-flex{flex-wrap:wrap}
+.an-altimeter:not([hidden]){display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px}
+.an-altimeter small{flex:1 1 190px}
+.an-altimeter .an-tools{margin:0;flex-wrap:wrap}
+.an-altimeter [data-nav="zero"]:enabled{color:var(--ink);border-color:#437775}
+.an-altimeter button:disabled{opacity:.55}
 .an-device-options{display:flex;align-items:center;gap:0 18px;flex-wrap:wrap;margin-top:8px}
 .an-device-options label{display:inline-flex;align-items:center;gap:7px;font-size:12px;min-height:36px;color:#c1d7e6;cursor:pointer}
 .an-device-options input{accent-color:var(--ink);width:17px;height:17px;margin:0}

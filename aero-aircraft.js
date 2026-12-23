@@ -5,6 +5,13 @@ export const bearing=v=>Number.isFinite(v)?String(Math.round(norm(v))%360).padSt
 export const heightLabel=v=>Number.isFinite(v)?Math.round(v)+' м':'—';
 export const speedLabel=v=>Number.isFinite(v)?Math.round(v)+' км/ч':'—';
 
+// A selected datum is for display only. Missing observations stay missing.
+export function heightReading(fix){
+ const relative=Number.isFinite(fix.datum)&&!fix.demo;
+ const h=Number.isFinite(fix.altitude)?fix.altitude-(relative?fix.datum:0):null;
+ return [relative?'ΔH':'H',heightLabel(h)];
+}
+
 // The Geolocation heading is a true ground track, not aircraft attitude.
 export function instruments(c){
  const speed=Number.isFinite(c.speed)&&c.speed>=0?c.speed*3.6:null;
@@ -91,7 +98,7 @@ export function drawAircraft(ctx,fix,pos,up,w,h,scale,rect=panelBox(fix,pos,w,h)
  ctx.fillStyle='#061624f2';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=1.2;ctx.stroke();
  ctx.textBaseline='middle';ctx.textAlign='left';
  if(fix.demo){ctx.font='800 10px Manrope,Arial,sans-serif';ctx.fillStyle=ink;ctx.fillText('ДЕМО',l+8,top+10)}
- const fields=[['ПУ',bearing(fix.course)],['H',heightLabel(fix.altitude)],['V',speedLabel(fix.speed)]];
+ const fields=[['ПУ',bearing(fix.course)],heightReading(fix),['V',speedLabel(fix.speed)]];
  fields.forEach(([k,v],i)=>{
   const yy=top+(fix.demo?27:13)+i*17;
   ctx.textAlign='left';ctx.font='700 10px Manrope,Arial,sans-serif';ctx.fillStyle=ink;ctx.fillText(k,l+8,yy);

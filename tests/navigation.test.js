@@ -398,3 +398,12 @@ test('Свайп вверх, быстрый жест, два пальца и о�
  fire('start',[a,second]);fire('move',[touch(1,160,490),touch(2,280,490)]);
  fire('end',[second],[a]);fire('end',[],[second]);assert(mode.follow);
 });
+test('Панель самолёта различает ΔH, H, демо и отсутствие данных высоты',async()=>{
+ const {drawAircraft}=await import('../aero-aircraft.js');
+ const labels=[],ctx=new Proxy({fillText:s=>labels.push(s)},{get:(obj,key)=>obj[key]??noop});
+ for(const [altitude,datum,mode,value,demo] of [[81,81,'ΔH','0 м'],[null,81,'ΔH','—'],[0,null,'H','0 м'],[1100,81,'H','1100 м',true]]){
+  labels.length=0;
+  drawAircraft(ctx,{...example(0),altitude,datum,demo},[180,220],0,360,440,4);
+  assert(labels.includes(mode)&&labels.includes(value));
+ }
+});

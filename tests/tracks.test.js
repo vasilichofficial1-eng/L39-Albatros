@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {newFlight,appendFix,recorder,duration,gpx,readTrack} from '../aero-tracks.js';
+import {heightReading} from '../aero-aircraft.js';
 import {positionPanel} from '../aero-position.js';
 import {fieldCenter} from '../aero-field.js';
 import {navFile} from '../aero-store.js';
@@ -94,9 +95,9 @@ function setup(t){
   positionPanel({querySelector:get},{center:fieldCenter},map,ctrl.signal,noop,store);
   return ()=>ctrl.abort();
  }
- function send(n,accuracy=5,watch=watches.at(-1)){
+ function send(n,accuracy=5,watch=watches.at(-1),altitude=800){
   const p=fix(n);now=p.time;
-  watch.cb({timestamp:now,coords:{latitude:p.lat,longitude:p.lon,accuracy,speed:50,heading:90,altitude:800}});
+  watch.cb({timestamp:now,coords:{latitude:p.lat,longitude:p.lon,accuracy,speed:50,heading:90,altitude}});
  }
  return {mount,nav,get,send,saved,rows,watches,locks,timers,
   hide(hidden){doc.hidden=hidden;doc.dispatchEvent(new Event('visibilitychange'))},
@@ -143,5 +144,39 @@ test('Запись во время поиска, возврат после бл�
  ui.send(7);await tick();assert.equal(ui.saved.length,4);
  ui.nav('awake').checked=false;ui.nav('awake').onchange();assert(ui.locks[1].released);
  ui.nav('pos').onclick();ui.hide(true);ui.hide(false);assert.equal(ui.watches.length,2);
+ stop();
+});
+test('ΔH · калибровка меняет только показания, журнал и GPX сохраняют исходную высоту',async t=>{
+ const ui=setup(t),stop=ui.mount();
+ const record=ui.nav('record'),zero=ui.nav('zero'),absolute=ui.nav('absolute');
+ const reading=()=>heightReading(ui.state);
+ assert(ui.get('.an-altimeter').hidden);
+ record.onclick();await tick();
+ assert(zero.disabled);assert(absolute.hidden);
+ ui.send(1,5,undefined,null);
+ zero.onclick();assert.deepEqual(reading(),['H','—']);
+ ui.send(2,5,undefined,81.4);
+ assert(!zero.disabled);assert.deepEqual(reading(),['H','81 м']);
+ zero.onclick();assert.deepEqual(reading(),['ΔH','0 м']);
+ assert.equal(ui.trail.length,2);
+ assert.match(ui.get('.an-values').innerHTML,/ΔH от нуля<b>0 м/);
+ assert(!absolute.hidden);
+ ui.send(3,5,undefined,93.6);assert.deepEqual(reading(),['ΔH','12 м']);
+ ui.send(4,5,undefined,null);assert.deepEqual(reading(),['ΔH','—']);
+ assert(zero.disabled);zero.onclick();
+ ui.hide(true);assert.equal(ui.state,null);ui.hide(false);
+ ui.send(5,5,undefined,78.4);assert.deepEqual(reading(),['ΔH','-3 м']);
+ absolute.onclick();assert.deepEqual(reading(),['H','78 м']);
+ ui.send(6,5,undefined,0);zero.onclick();assert.deepEqual(reading(),['ΔH','0 м']);
+ ui.send(7,5,undefined,14);assert.deepEqual(reading(),['ΔH','14 м']);
+ await record.onclick();
+ const rows=ui.saved.map(([,p])=>p);
+ assert.deepEqual(rows.map(p=>p.altitude),[null,81.4,93.6,null,78.4,0,14]);
+ assert(rows.every(p=>!('datum' in p)));assert(gpx(rows).includes('<ele>93.6</ele>'));
+ await ui.rows[0].buttons[0].onclick();assert(ui.get('.an-altimeter').hidden);
+ ui.nav('end-review').onclick();
+ ui.nav('pos').onclick();ui.nav('pos').onclick();ui.send(8);
+ assert.deepEqual(reading(),['H','800 м']);
+ ui.advance(5100);assert(zero.disabled);zero.onclick();ui.send(15);assert.deepEqual(reading(),['H','800 м']);
  stop();
 });
